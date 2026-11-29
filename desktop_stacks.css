@@ -1,4 +1,4 @@
-/* AxioTune Desktop Interactive Stacks (> 768px only, Liquid Glass Spec) */
+/* AxioTune Desktop "Right Now" Section (> 768px only, Liquid Glass artwork stage, zero boxes/pills) */
 .ax-desk-stacks {
     display: none;
 }
@@ -13,10 +13,10 @@
     .ax-desk-stacks {
         display: block;
         width: 100%;
-        margin: 18px 0 54px;
+        margin: 16px 0 56px;
     }
 
-    .ax-dk-header {
+    .ax-rn-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -25,405 +25,254 @@
         padding: 0 4px;
     }
 
-    .ax-dk-heading {
+    .ax-rn-head .section-title {
         margin: 0;
-        font-size: 1.5rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: rgba(255, 255, 255, 0.94);
     }
 
-    .ax-dk-badge {
+    .ax-rn-controls {
         display: inline-flex;
         align-items: center;
-        padding: 4px 12px;
-        border-radius: 9999px;
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.03em;
-        color: rgba(255, 255, 255, 0.9);
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 100%);
-        -webkit-backdrop-filter: blur(28px) saturate(210%);
-        backdrop-filter: blur(28px) saturate(210%);
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-            0 6px 18px -4px rgba(0, 0, 0, 0.35);
-    }
-
-    .ax-dk-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 24px;
-    }
-
-    @media (max-width: 1060px) {
-        .ax-dk-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-
-    /* Component B: Liquid Glass Sheet with Polished Meniscus */
-    .ax-dk-card {
-        position: relative;
-        border-radius: 26px;
-        padding: 22px 22px 18px;
-        background: linear-gradient(165deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 100%);
-        -webkit-backdrop-filter: blur(40px) saturate(215%) brightness(1.04);
-        backdrop-filter: blur(40px) saturate(215%) brightness(1.04);
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.32),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.055),
-            0 20px 48px -8px rgba(0, 0, 0, 0.5);
-        border: none;
-        display: flex;
-        flex-direction: column;
-        overflow: clip;
-        transition: box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    .ax-dk-card:hover {
-        background: linear-gradient(165deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.025) 100%);
-        box-shadow:
-            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.42),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.09),
-            0 24px 54px -8px rgba(0, 0, 0, 0.58);
-    }
-
-    .ax-dk-card-head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 10px;
-    }
-
-    .ax-dk-title {
-        margin: 0;
-        font-size: 1.18rem;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-        color: #ffffff;
-    }
-
-    .ax-dk-sub {
-        margin: 3px 0 0;
-        font-size: 0.82rem;
-        color: rgba(255, 255, 255, 0.64);
-    }
-
-    .ax-dk-actions {
-        display: inline-flex;
         gap: 8px;
-        flex-shrink: 0;
     }
 
-    /* Component A / C: Liquid Glass Action Pills & Circular Controls */
-    .ax-dk-btn {
+    /* Native circular Liquid Glass nav buttons matching Quick Picks */
+    .ax-rn-nav {
         appearance: none;
         border: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: rgba(255, 255, 255, 0.9);
         background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%);
-        -webkit-backdrop-filter: blur(26px) saturate(210%);
-        backdrop-filter: blur(26px) saturate(210%);
+        -webkit-backdrop-filter: blur(24px) saturate(200%);
+        backdrop-filter: blur(24px) saturate(200%);
         box-shadow:
             inset 0 1px 1px 0 rgba(255, 255, 255, 0.38),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-            0 8px 20px -4px rgba(0, 0, 0, 0.36);
-        color: #ffffff;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 7px 14px;
-        border-radius: 9999px;
+            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+            0 8px 20px -2px rgba(0, 0, 0, 0.35);
         cursor: pointer;
-        white-space: nowrap;
-        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .ax-dk-btn:hover {
+    .ax-rn-nav:hover {
+        transform: scale(1.08);
+        color: #ffffff;
         background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%);
         box-shadow:
-            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.52),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-            0 12px 26px -4px rgba(0, 0, 0, 0.48);
-        transform: translateY(-1px) scale(1.03);
+            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.55),
+            0 12px 26px -2px rgba(0, 0, 0, 0.45);
     }
 
-    .ax-dk-btn:active {
-        transform: scale(0.95);
+    .ax-rn-nav:active {
+        transform: scale(0.94);
     }
 
-    .ax-dk-btn:focus-visible,
-    .ax-dk-focusable:focus-visible {
+    .ax-rn-nav:focus-visible,
+    .ax-rn-play:focus-visible,
+    .ax-rn-row:focus-visible,
+    .ax-rn-card:focus-visible {
         outline: 2px solid #ffffff;
         outline-offset: 2px;
     }
 
-    .ax-dk-stage {
+    /* Open canvas split layout — no bounding card box around the whole section */
+    .ax-rn-layout {
+        display: grid;
+        grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+        align-items: center;
+        gap: 44px;
+        padding: 8px 4px;
+    }
+
+    /* 3D Vertical Artwork Drum Stage */
+    .ax-rn-stage {
         position: relative;
         width: 100%;
-        height: 262px;
+        height: 326px;
+        perspective: 1100px;
+        transform-style: preserve-3d;
         display: flex;
         align-items: center;
         justify-content: center;
-        overflow: clip;
+        cursor: grab;
         user-select: none;
-        perspective: 1150px;
-        transform-style: preserve-3d;
+        overflow: visible;
     }
 
-    /* Borderless Liquid Glass Readout Island (Zero Demarcation Lines) */
-    .ax-dk-foot {
-        margin-top: 8px;
-        padding: 8px 14px;
-        border-radius: 9999px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%);
+    .ax-rn-stage:active {
+        cursor: grabbing;
+    }
+
+    .ax-rn-card {
+        position: absolute;
+        width: 234px;
+        height: 234px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.05);
         box-shadow:
-            inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-            0 6px 18px -6px rgba(0, 0, 0, 0.35);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        font-size: 0.78rem;
-        color: rgba(255, 255, 255, 0.68);
+            inset 0 1px 1px 0 rgba(255, 255, 255, 0.36),
+            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+            0 22px 48px -6px rgba(0, 0, 0, 0.65);
+        backface-visibility: hidden;
+        will-change: transform, opacity;
+        cursor: pointer;
     }
 
-    .ax-dk-foot strong {
+    .ax-rn-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        pointer-events: none;
+    }
+
+    .ax-rn-card::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 62%);
+        pointer-events: none;
+    }
+
+    /* Open Editorial Track Spotlight + Clean Queue Rows (Zero Pills, Zero Boxes) */
+    .ax-rn-info {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
         min-width: 0;
-        flex: 1;
-        color: #ffffff;
+    }
+
+    .ax-rn-context {
+        font-size: 0.78rem;
         font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.58);
+        margin-bottom: 8px;
+    }
+
+    .ax-rn-active-title {
+        margin: 0;
+        font-size: clamp(1.65rem, 2.5vw, 2.25rem);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+        color: #ffffff;
+        max-width: 100%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    .ax-dk-foot span {
-        white-space: nowrap;
-        flex-shrink: 0;
-        color: rgba(255, 255, 255, 0.62);
+    .ax-rn-active-artist {
+        margin: 6px 0 18px;
+        font-size: 1rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.72);
     }
 
-    /* 01. New For You Throw Deck */
-    .ax-dk-throw {
-        position: absolute;
-        width: 196px;
-        height: 232px;
-        border-radius: 20px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.04);
+    .ax-rn-play {
+        appearance: none;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 20px;
+        border-radius: 14px;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #ffffff;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%);
+        -webkit-backdrop-filter: blur(32px) saturate(215%);
+        backdrop-filter: blur(32px) saturate(215%);
         box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
+            inset 0 1px 1px 0 rgba(255, 255, 255, 0.42),
             inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-            0 20px 44px -4px rgba(0, 0, 0, 0.62);
-        cursor: grab;
-        will-change: transform, opacity;
+            0 12px 28px -4px rgba(0, 0, 0, 0.42);
+        cursor: pointer;
+        margin-bottom: 22px;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .ax-dk-throw:active { cursor: grabbing; }
-    .ax-dk-throw img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .ax-dk-throw-meta {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(180deg, transparent 42%, rgba(0, 0, 0, 0.78) 100%);
+
+    .ax-rn-play:hover {
+        transform: translateY(-1px) scale(1.03);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.07) 100%);
+        box-shadow:
+            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.56),
+            0 16px 34px -4px rgba(0, 0, 0, 0.52);
+    }
+
+    .ax-rn-play:active {
+        transform: scale(0.96);
+    }
+
+    .ax-rn-upnext {
+        width: 100%;
+        max-width: 560px;
         display: flex;
         flex-direction: column;
-        justify-content: flex-end;
-        padding: 13px;
-        pointer-events: none;
+        gap: 4px;
     }
-    .ax-dk-throw-meta b { color: #fff; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ax-dk-throw-meta span { color: rgba(255,255,255,0.72); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ax-dk-badge-tag {
-        position: absolute;
-        top: 12px;
-        padding: 4px 10px;
-        border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 700;
-        opacity: 0;
-        pointer-events: none;
-        z-index: 4;
-        backdrop-filter: blur(16px) saturate(200%);
-    }
-    .ax-dk-badge-tag.like { left: 12px; background: rgba(52, 211, 153, 0.25); box-shadow: inset 0 1px 1px rgba(110, 231, 183, 0.65); color: #6ee7b7; }
-    .ax-dk-badge-tag.toss { right: 12px; background: rgba(248, 113, 113, 0.25); box-shadow: inset 0 1px 1px rgba(252, 165, 165, 0.65); color: #fca5a5; }
 
-    /* 02. Edits, Slowed & Phonk (4:5 Portrait Louver) */
-    .ax-dk-slat {
-        position: absolute;
-        width: 164px;
-        aspect-ratio: 4 / 5;
-        height: 205px;
-        border-radius: 18px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.04);
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-            0 22px 44px -4px rgba(0, 0, 0, 0.65);
-        will-change: transform, opacity;
-        backface-visibility: hidden;
-        cursor: pointer;
-    }
-    .ax-dk-slat img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; transition: transform 0.2s ease; }
-    .ax-dk-slat img.yt-crop { transform: scale(1.38); }
-    .ax-dk-slat-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.48); pointer-events: none; z-index: 1; }
-    .ax-dk-slat-pill {
-        position: absolute; top: 9px; left: 9px; z-index: 3;
-        padding: 3px 9px; border-radius: 9999px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
-        backdrop-filter: blur(16px) saturate(210%);
-        box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.4);
-        color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; pointer-events: none;
-    }
-    .ax-dk-slat-cap {
-        position: absolute; inset: auto 0 0 0; z-index: 2;
-        padding: 30px 11px 11px;
-        background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.85));
-        opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
-    }
-    .ax-dk-slat.is-open .ax-dk-slat-cap { opacity: 1; }
-    .ax-dk-slat-cap b { display: block; font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ax-dk-slat-cap span { display: block; font-size: 11px; color: rgba(255,255,255,0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* 03. Lyrics First (Translucent Liquid Glass Hook Cards) */
-    .ax-dk-lyric {
-        position: absolute;
-        width: calc(100% - 28px);
-        max-width: 450px;
-        height: 158px;
-        padding: 16px;
-        border-radius: 24px;
-        background: linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 100%);
-        -webkit-backdrop-filter: blur(36px) saturate(220%) brightness(1.05);
-        backdrop-filter: blur(36px) saturate(220%) brightness(1.05);
-        box-shadow:
-            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.36),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-            0 18px 40px -6px rgba(0, 0, 0, 0.52);
+    .ax-rn-row {
+        appearance: none;
+        border: none;
+        width: 100%;
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: transparent;
+        color: rgba(255, 255, 255, 0.86);
+        text-align: left;
         cursor: pointer;
-        will-change: transform, opacity;
+        transition: background 0.18s ease, transform 0.16s ease;
     }
-    .ax-dk-lyric img,
-    .ax-dk-lyric .ax-dk-lyric-body {
-        transition: opacity 0.18s ease;
-    }
-    .ax-dk-lyric:not(.is-front) img,
-    .ax-dk-lyric:not(.is-front) .ax-dk-lyric-body {
-        opacity: 0;
-    }
-    .ax-dk-lyric img {
-        width: 92px; height: 92px; border-radius: 14px; object-fit: cover; flex-shrink: 0;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
-    }
-    .ax-dk-lyric-body { min-width: 0; flex: 1; }
-    .ax-dk-lyric-hook { font-size: 15px; font-weight: 700; line-height: 1.4; color: #ffffff; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-    .ax-dk-lyric-sub { font-size: 12px; color: rgba(255,255,255,0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* 04. Time Capsule Vinyl Crate */
-    .ax-dk-crate {
-        position: absolute;
-        width: 184px;
-        height: 184px;
-        border-radius: 18px;
+    .ax-rn-row:hover {
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 100%);
+        box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.22);
+        transform: translateX(3px);
+    }
+
+    .ax-rn-row.is-active {
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.025) 100%);
+        box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.28);
+    }
+
+    .ax-rn-row img {
+        width: 42px;
+        height: 42px;
+        border-radius: 9px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .ax-rn-row-meta {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .ax-rn-row-meta b {
+        display: block;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #ffffff;
+        white-space: nowrap;
         overflow: hidden;
-        background: rgba(255, 255, 255, 0.04);
-        transform-origin: center bottom;
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-            0 20px 40px -4px rgba(0, 0, 0, 0.65);
-        cursor: pointer;
-        will-change: transform, opacity;
-        z-index: 2;
+        text-overflow: ellipsis;
     }
-    .ax-dk-crate img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .ax-dk-disc {
-        position: absolute;
-        width: 168px;
-        height: 168px;
-        border-radius: 50%;
-        background: repeating-radial-gradient(circle, #181620 0 2px, #252232 2.5px 4px);
-        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 10px 26px rgba(0, 0, 0, 0.55);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1;
-        pointer-events: none;
-        transition: transform 0.52s cubic-bezier(0.2, 0.9, 0.25, 1);
-    }
-    .ax-dk-disc img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
 
-    /* 05. Mood & Hour Liquid Glass Drum Rows */
-    .ax-dk-drum {
-        position: absolute;
-        width: calc(100% - 36px);
-        max-width: 400px;
-        height: 70px;
-        padding: 9px 14px;
-        border-radius: 20px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 100%);
-        -webkit-backdrop-filter: blur(28px) saturate(210%);
-        backdrop-filter: blur(28px) saturate(210%);
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-            0 12px 28px -4px rgba(0, 0, 0, 0.48);
-        display: flex;
-        align-items: center;
-        gap: 13px;
-        cursor: pointer;
-        backface-visibility: hidden;
-        will-change: transform, opacity;
-    }
-    .ax-dk-drum.is-center {
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(24, 24, 34, 0.42) 100%);
-        box-shadow:
-            inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.5),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-            0 16px 36px -4px rgba(0, 0, 0, 0.56);
-    }
-    .ax-dk-drum img { width: 52px; height: 52px; border-radius: 11px; object-fit: cover; flex-shrink: 0; }
-    .ax-dk-drum-info { min-width: 0; flex: 1; }
-    .ax-dk-drum-info b { display: block; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .ax-dk-drum-info span { display: block; font-size: 12px; color: rgba(255,255,255,0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* 06. Diagonal Shear Portal */
-    .ax-dk-portal-stage {
-        position: relative;
-        width: 204px;
-        height: 204px;
-        perspective: 1050px;
-        transform-style: preserve-3d;
-        cursor: grab;
-        user-select: none;
-    }
-    .ax-dk-portal-stage:active { cursor: grabbing; }
-    .ax-dk-portal-under,
-    .ax-dk-portal-half {
-        position: absolute;
-        inset: 0;
-        border-radius: 20px;
+    .ax-rn-row-meta span {
+        display: block;
+        font-size: 0.78rem;
+        color: rgba(255, 255, 255, 0.58);
+        white-space: nowrap;
         overflow: hidden;
-        background: rgba(255, 255, 255, 0.04);
-        box-shadow:
-            inset 0 1px 1px 0 rgba(255, 255, 255, 0.34),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-            0 18px 40px -4px rgba(0, 0, 0, 0.58);
-    }
-    .ax-dk-portal-under img,
-    .ax-dk-portal-half img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .ax-dk-portal-half { z-index: 3; will-change: transform, opacity; }
-    .ax-dk-portal-top { clip-path: polygon(0 0, 100% 0, 0 100%); }
-    .ax-dk-portal-bot { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-    .ax-dk-portal-seam {
-        position: absolute; left: 50%; top: 50%;
-        width: 288px; height: 2px;
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.96), transparent);
-        transform: translate(-50%, -50%) rotate(-45deg) scaleX(0);
-        z-index: 4; opacity: 0; pointer-events: none;
+        text-overflow: ellipsis;
     }
 }
