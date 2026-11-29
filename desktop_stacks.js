@@ -402,8 +402,8 @@
                 if (pos === 0) el.tabIndex = 0;
                 el.innerHTML = `
                     <img src="${s.img}" alt="${s.t}">
-                    <div class="ax-dk-badge like">LIKE ♥</div>
-                    <div class="ax-dk-badge toss">HIDE ✕</div>
+                    <div class="ax-dk-badge-tag like">LIKE ♥</div>
+                    <div class="ax-dk-badge-tag toss">HIDE ✕</div>
                     <div class="ax-dk-throw-meta"><b>${s.t}</b><span>${s.a}</span></div>
                 `;
                 bindImgFallback(el.querySelector('img'), s, false);
@@ -508,8 +508,8 @@
                     el.style.zIndex = '20';
                     el.style.opacity = fade.toFixed(2);
                     el.style.transform = `translate3d(${dragX.toFixed(1)}px, ${dragY.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg)`;
-                    const lB = el.querySelector('.ax-dk-badge.like');
-                    const tB = el.querySelector('.ax-dk-badge.toss');
+                    const lB = el.querySelector('.ax-dk-badge-tag.like');
+                    const tB = el.querySelector('.ax-dk-badge-tag.toss');
                     if (lB) lB.style.opacity = Math.max(0, Math.min(1, dragX / 68)).toFixed(2);
                     if (tB) tB.style.opacity = Math.max(0, Math.min(1, -dragX / 68)).toFixed(2);
                 } else {
@@ -754,6 +754,7 @@
             const N = tracks.length;
             stageEl.querySelectorAll('.ax-dk-lyric').forEach((el, i) => {
                 const pos = (i - idx + N) % N;
+                el.classList.toggle('is-front', pos === 0 || (peeling && pos === 1));
                 if (peeling && pos === 0) {
                     el.style.zIndex = '40';
                     el.style.opacity = Math.max(0, 1 - peelProg * 1.25).toFixed(2);
@@ -1084,18 +1085,15 @@
 
         container.innerHTML = `
             <div class="ax-dk-header">
-                <div>
-                    <div class="ax-dk-kicker">Interactive Discovery</div>
-                    <h2 class="ax-dk-heading">Personalized Smart Stacks</h2>
-                </div>
+                <h2 class="section-title ax-dk-heading">Interactive Mixes for You</h2>
+                <span class="ax-dk-badge">Liquid Stacks</span>
             </div>
             <div class="ax-dk-grid">
                 <article class="ax-dk-card" id="dk-sec-new">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">01 / Infinite Swipe Loop</div>
                             <h3 class="ax-dk-title">New For You</h3>
-                            <p class="ax-dk-sub">Drag right ♥ to Like &amp; queue • Drag left ✕ to hide 30d</p>
+                            <p class="ax-dk-sub">Drag right to keep • Drag left to hide for 30 days</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-btn-toss">Hide ✕</button>
@@ -1109,9 +1107,8 @@
                 <article class="ax-dk-card" id="dk-sec-edits">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">02 / Audio-Only 4:5 Reels</div>
                             <h3 class="ax-dk-title">Edits, Slowed &amp; Phonk</h3>
-                            <p class="ax-dk-sub">Viral YouTube edits cropped to 4:5 posters • zero video playback</p>
+                            <p class="ax-dk-sub">Reels-style portrait cuts streaming pure audio only</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-edit-prev">←</button>
@@ -1125,9 +1122,8 @@
                 <article class="ax-dk-card" id="dk-sec-lyrics">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">03 / Chorus Preview</div>
-                            <h3 class="ax-dk-title">Lyrics Dekho, Fir Suno</h3>
-                            <p class="ax-dk-sub">Read synced hook lines before committing to the full track</p>
+                            <h3 class="ax-dk-title">Lyrics First</h3>
+                            <p class="ax-dk-sub">Catch the chorus hook before you press play</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-lyric-peel">Peel Next ↗</button>
@@ -1140,9 +1136,8 @@
                 <article class="ax-dk-card" id="dk-sec-capsule">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">04 / Time Capsule</div>
                             <h3 class="ax-dk-title">Purane Favorites</h3>
-                            <p class="ax-dk-sub">Older likes &amp; buried gems • Tap front sleeve to pull vinyl</p>
+                            <p class="ax-dk-sub">Forgotten likes • Tap front sleeve to slide out vinyl</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-crate-next">Flip ↓</button>
@@ -1155,9 +1150,8 @@
                 <article class="ax-dk-card" id="dk-sec-drum">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">05 / Smart Telemetry</div>
-                            <h3 class="ax-dk-title">Abhi Ke Mood Se • ${timeCtx.label}</h3>
-                            <p class="ax-dk-sub">Spin the drum • Ranked by completion rate &amp; hour of day</p>
+                            <h3 class="ax-dk-title">Right Now • ${timeCtx.label}</h3>
+                            <p class="ax-dk-sub">Tuned to your hour and fewer early skips</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-drum-prev">↑</button>
@@ -1171,9 +1165,8 @@
                 <article class="ax-dk-card" id="dk-sec-portal">
                     <div class="ax-dk-card-head">
                         <div>
-                            <div class="ax-dk-num">06 / Version Switch Loop</div>
                             <h3 class="ax-dk-title">Original → Slowed / Remix</h3>
-                            <p class="ax-dk-sub">Cleave diagonally across covers to cycle original &amp; alt cuts</p>
+                            <p class="ax-dk-sub">Split the cover diagonally to hear its alternate cut</p>
                         </div>
                         <div class="ax-dk-actions">
                             <button type="button" class="ax-dk-btn" id="dk-shear-btn">Shear ⟋</button>
