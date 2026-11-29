@@ -494,6 +494,7 @@ function onPlayerStateChange(event) {
         let lineElements = [];
         let targetY = 0;
         let currentY = 0;
+        let scrollVelY = 0;
         let isDraggingProgress = false;
         let activeLineIndex = -1;
         let isSongLoaded = false; // Robust flag to track if any song has been loaded
@@ -1985,6 +1986,7 @@ function onPlayerStateChange(event) {
         window.openAddToPlaylistPopup = openAddToPlaylistPopup;
 
         currentY = targetY = rightPanel.offsetHeight / 2;
+        scrollVelY = 0;
         lyricsContainer.style.transform = `translate3d(0, ${currentY.toFixed(2)}px, 0)`;
 
         // Handle ENTER key in search — show results page first
@@ -4685,6 +4687,7 @@ function onPlayerStateChange(event) {
             activeLineIndex = -1;
             targetY = 0;
             currentY = 0;
+            scrollVelY = 0;
             window._currentLyricsType = 'none';
             window._currentPlainTextLyrics = '';
             if (rightPanel) rightPanel.classList.remove('plain-lyrics-mode');
@@ -5180,6 +5183,7 @@ function onPlayerStateChange(event) {
             activeLineIndex = -1;
             targetY = 0;
             currentY = 0;
+            scrollVelY = 0;
             window._currentLyricsType = 'plain_text';
             window._currentPlainTextLyrics = plainText || '';
 
@@ -5353,7 +5357,7 @@ function onPlayerStateChange(event) {
                 if (lineElements && lineElements.length > 0 && window._currentLyricsType !== 'plain_text') {
                     // Focus Mode: We let it scroll, but CSS will fade it out to prevent lag
                     if (!audioPlayer.paused) processLyricsFrame();
-                    else if (Math.abs(targetY - currentY) > 0.1) lerpScroll();
+                    else if (Math.abs(targetY - currentY) > 0.1 || Math.abs(scrollVelY) > 0.4) lerpScroll();
                 } else if (window._currentLyricsType === 'plain_text' && rightPanel && !audioPlayer.paused && !window._userIsScrollingPlainText) {
                     const dur = audioPlayer.duration;
                     const cur = audioPlayer.currentTime;
@@ -5492,7 +5496,7 @@ function onPlayerStateChange(event) {
         let lastLerpTs = performance.now();
         function lerpScroll() {
             const now = performance.now();
-            const dt = Math.min(0.05, Math.max(0.001, (now - lastLerpTs) / 1000));
+            const dt = Math.min(0.032, Math.max(0.001, (now - lastLerpTs) / 1000));
             lastLerpTs = now;
             if (window._currentLyricsType === 'plain_text') return;
             // On mobile (<= 768px), we do NOT apply inline translateY transforms to avoid fighting native touch scrolling
@@ -5503,13 +5507,17 @@ function onPlayerStateChange(event) {
                 return;
             }
             const diff = targetY - currentY;
-            if (Math.abs(diff) > 0.25) {
-                // Frame-rate independent smooth exponential glide (identical smoothness at 60/120/144Hz)
-                const alpha = 1 - Math.exp(-7.2 * dt);
-                currentY += diff * alpha;
+            if (Math.abs(diff) > 0.25 || Math.abs(scrollVelY) > 0.4) {
+                // Critically damped spring (zeta ~ 1.001): silky frame-1 acceleration & zero overshoot
+                const stiffness = 58;
+                const damping = 15.25;
+                const accel = diff * stiffness - scrollVelY * damping;
+                scrollVelY += accel * dt;
+                currentY += scrollVelY * dt;
                 lyricsContainer.style.transform = `translate3d(0, ${currentY.toFixed(2)}px, 0)`;
-            } else if (Math.abs(diff) > 0) {
+            } else if (currentY !== targetY) {
                 currentY = targetY;
+                scrollVelY = 0;
                 lyricsContainer.style.transform = `translate3d(0, ${currentY.toFixed(2)}px, 0)`;
             }
         }

@@ -1,0 +1,365 @@
+/* AxioTune Desktop Interactive Stacks (Strictly > 768px, Mobile Untouched) */
+.ax-desk-stacks {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .ax-desk-stacks {
+        display: none !important;
+    }
+}
+
+@media (min-width: 769px) {
+    .ax-desk-stacks {
+        display: block;
+        width: 100%;
+        max-width: 1260px;
+        margin: 10px auto 44px;
+    }
+
+    .ax-dk-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+        padding: 0 4px;
+    }
+
+    .ax-dk-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.5);
+        margin-bottom: 4px;
+    }
+
+    .ax-dk-heading {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: rgba(255, 255, 255, 0.94);
+    }
+
+    .ax-dk-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 22px;
+    }
+
+    @media (max-width: 1060px) {
+        .ax-dk-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .ax-dk-card {
+        position: relative;
+        border-radius: 22px;
+        padding: 20px 20px 16px;
+        background: rgba(14, 14, 20, 0.72);
+        backdrop-filter: blur(22px) saturate(160%);
+        -webkit-backdrop-filter: blur(22px) saturate(160%);
+        box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.14),
+            0 18px 44px rgba(0, 0, 0, 0.45);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+    }
+
+    .ax-dk-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+
+    .ax-dk-num {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.48);
+        margin-bottom: 3px;
+    }
+
+    .ax-dk-title {
+        margin: 0;
+        font-size: 1.18rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+    }
+
+    .ax-dk-sub {
+        margin: 3px 0 0;
+        font-size: 0.82rem;
+        color: rgba(255, 255, 255, 0.58);
+    }
+
+    .ax-dk-actions {
+        display: inline-flex;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .ax-dk-btn {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.16s ease, transform 0.14s ease, border-color 0.16s ease;
+    }
+
+    .ax-dk-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .ax-dk-btn:active {
+        transform: scale(0.94);
+    }
+
+    .ax-dk-btn:focus-visible,
+    .ax-dk-focusable:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 2px;
+    }
+
+    .ax-dk-stage {
+        position: relative;
+        width: 100%;
+        height: 268px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: clip;
+        user-select: none;
+        perspective: 1150px;
+        transform-style: preserve-3d;
+    }
+
+    .ax-dk-foot {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 0.78rem;
+        color: rgba(255, 255, 255, 0.56);
+    }
+
+    .ax-dk-foot strong {
+        min-width: 0;
+        flex: 1;
+        color: rgba(255, 255, 255, 0.92);
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ax-dk-foot span {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    /* 01. New For You Throw Deck */
+    .ax-dk-throw {
+        position: absolute;
+        width: 196px;
+        height: 234px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #14141b;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.62);
+        cursor: grab;
+        will-change: transform, opacity;
+    }
+    .ax-dk-throw:active { cursor: grabbing; }
+    .ax-dk-throw img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .ax-dk-throw-meta {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, transparent 42%, rgba(8, 8, 12, 0.92) 100%);
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        padding: 12px;
+        pointer-events: none;
+    }
+    .ax-dk-throw-meta b { color: #fff; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ax-dk-throw-meta span { color: rgba(255,255,255,0.68); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ax-dk-badge {
+        position: absolute;
+        top: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 4;
+    }
+    .ax-dk-badge.like { left: 12px; background: rgba(52, 211, 153, 0.22); border: 1px solid rgba(52, 211, 153, 0.7); color: #6ee7b7; }
+    .ax-dk-badge.toss { right: 12px; background: rgba(248, 113, 113, 0.22); border: 1px solid rgba(248, 113, 113, 0.7); color: #fca5a5; }
+
+    /* 02. Edits, Slowed & Phonk (4:5 Portrait Louver) */
+    .ax-dk-slat {
+        position: absolute;
+        width: 164px;
+        aspect-ratio: 4 / 5;
+        height: 205px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #14141b;
+        box-shadow: 0 22px 44px rgba(0, 0, 0, 0.7);
+        will-change: transform, opacity;
+        backface-visibility: hidden;
+        cursor: pointer;
+    }
+    .ax-dk-slat img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; transition: transform 0.2s ease; }
+    .ax-dk-slat img.yt-crop { transform: scale(1.38); }
+    .ax-dk-slat-dim { position: absolute; inset: 0; background: rgba(7, 7, 12, 0.56); pointer-events: none; z-index: 1; }
+    .ax-dk-slat-pill {
+        position: absolute; top: 9px; left: 9px; z-index: 3;
+        padding: 3px 8px; border-radius: 999px;
+        background: rgba(8, 8, 14, 0.75); backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; pointer-events: none;
+    }
+    .ax-dk-slat-cap {
+        position: absolute; inset: auto 0 0 0; z-index: 2;
+        padding: 30px 10px 10px;
+        background: linear-gradient(180deg, transparent, rgba(7, 7, 12, 0.94));
+        opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+    }
+    .ax-dk-slat.is-open .ax-dk-slat-cap { opacity: 1; }
+    .ax-dk-slat-cap b { display: block; font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ax-dk-slat-cap span { display: block; font-size: 11px; color: rgba(255,255,255,0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 03. Lyrics Dekho, Fir Suno */
+    .ax-dk-lyric {
+        position: absolute;
+        width: calc(100% - 36px);
+        max-width: 440px;
+        height: 158px;
+        padding: 16px;
+        border-radius: 20px;
+        background: rgba(22, 22, 31, 0.88);
+        backdrop-filter: blur(18px) saturate(180%);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), 0 16px 36px rgba(0, 0, 0, 0.56);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        cursor: pointer;
+        will-change: transform, opacity;
+    }
+    .ax-dk-lyric img { width: 92px; height: 92px; border-radius: 14px; object-fit: cover; flex-shrink: 0; }
+    .ax-dk-lyric-body { min-width: 0; flex: 1; }
+    .ax-dk-lyric-hook { font-size: 15px; font-weight: 700; line-height: 1.38; color: #ffffff; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .ax-dk-lyric-sub { font-size: 12px; color: rgba(255,255,255,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 04. Purane Favorites Vinyl Crate */
+    .ax-dk-crate {
+        position: absolute;
+        width: 184px;
+        height: 184px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #14141b;
+        transform-origin: center bottom;
+        box-shadow: 0 20px 38px rgba(0, 0, 0, 0.68);
+        cursor: pointer;
+        will-change: transform, opacity;
+        z-index: 2;
+    }
+    .ax-dk-crate img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .ax-dk-disc {
+        position: absolute;
+        width: 168px;
+        height: 168px;
+        border-radius: 50%;
+        background: repeating-radial-gradient(circle, #181620 0 2px, #252232 2.5px 4px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 1;
+        pointer-events: none;
+        transition: transform 0.52s cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+    .ax-dk-disc img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; }
+
+    /* 05. Abhi Ke Mood Se Depth Drum */
+    .ax-dk-drum {
+        position: absolute;
+        width: calc(100% - 40px);
+        max-width: 390px;
+        height: 70px;
+        padding: 9px 13px;
+        border-radius: 16px;
+        background: rgba(22, 22, 31, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        cursor: pointer;
+        backface-visibility: hidden;
+        will-change: transform, opacity;
+    }
+    .ax-dk-drum.is-center { border-color: rgba(255, 255, 255, 0.36); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); }
+    .ax-dk-drum img { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
+    .ax-dk-drum-info { min-width: 0; flex: 1; }
+    .ax-dk-drum-info b { display: block; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ax-dk-drum-info span { display: block; font-size: 12px; color: rgba(255,255,255,0.58); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 06. Original -> Slowed / Remix Diagonal Shear Portal */
+    .ax-dk-portal-stage {
+        position: relative;
+        width: 206px;
+        height: 206px;
+        perspective: 1050px;
+        transform-style: preserve-3d;
+        cursor: grab;
+        user-select: none;
+    }
+    .ax-dk-portal-stage:active { cursor: grabbing; }
+    .ax-dk-portal-under,
+    .ax-dk-portal-half {
+        position: absolute;
+        inset: 0;
+        border-radius: 18px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.17);
+        background: #14141b;
+    }
+    .ax-dk-portal-under img,
+    .ax-dk-portal-half img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .ax-dk-portal-half { z-index: 3; will-change: transform, opacity; }
+    .ax-dk-portal-top { clip-path: polygon(0 0, 100% 0, 0 100%); }
+    .ax-dk-portal-bot { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+    .ax-dk-portal-seam {
+        position: absolute; left: 50%; top: 50%;
+        width: 290px; height: 2px;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.96), transparent);
+        transform: translate(-50%, -50%) rotate(-45deg) scaleX(0);
+        z-index: 4; opacity: 0; pointer-events: none;
+    }
+}
