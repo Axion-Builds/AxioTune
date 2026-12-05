@@ -145,6 +145,7 @@ const OUTPUT_SHADER = `
   precision highp float;
   uniform sampler2D u_texture;
   uniform float u_saturation;
+  uniform float u_highlightClamp;
   uniform float u_dithering;
   uniform float u_time;
   uniform float u_scale;
@@ -168,16 +169,19 @@ const OUTPUT_SHADER = `
     color.rgb *= vignette;
 
     float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-    float satBoost = mix(u_saturation, u_saturation * 1.45, smoothstep(0.42, 0.92, gray));
-    color.rgb = mix(vec3(gray), color.rgb, satBoost);
+    float satMult = mix(u_saturation, u_saturation * 1.38, u_highlightClamp * smoothstep(0.45, 0.9, gray));
+    color.rgb = mix(vec3(gray), color.rgb, satMult);
     color.rgb = max(color.rgb, 0.0);
 
-    // Apple Music style soft highlight compression: prevents glaring white posters
-    // from washing out lyrics while preserving vibrant color clouds
-    float luma = max(dot(color.rgb, vec3(0.299, 0.587, 0.114)), 0.0001);
-    float maxLuma = 0.34;
-    float mappedLuma = (luma * maxLuma) / (luma + maxLuma * 0.65);
-    color.rgb = clamp(color.rgb * (mappedLuma / luma), 0.0, 1.0);
+    // Apply Apple Music highlight tone-mapping ONLY when u_highlightClamp > 0 (majorly white covers)
+    if (u_highlightClamp > 0.001) {
+        float luma = max(dot(color.rgb, vec3(0.299, 0.587, 0.114)), 0.0001);
+        float maxLuma = 0.34;
+        float compressed = (luma * maxLuma) / (luma + maxLuma * 0.65);
+        vec3 toned = color.rgb * (compressed / luma);
+        color.rgb = mix(color.rgb, toned, u_highlightClamp);
+    }
+    color.rgb = clamp(color.rgb, 0.0, 1.0);
 
     highp vec2 pixelPos = floor(v_texCoord * u_resolution);
     highp float noise = hash(vec3(pixelPos, floor(u_time * 60.0)));
@@ -225,6 +229,8 @@ class Kawarp {
     _animationSpeed;
     _targetAnimationSpeed;
     _saturation;
+    _highlightClamp = 0.0;
+    _targetHighlightClamp = 0.0;
     _tintColor;
     _tintIntensity;
     _dithering;
@@ -288,6 +294,7 @@ class Kawarp {
             output: {
                 texture: gl.getUniformLocation(this.outputProgram, "u_texture"),
                 saturation: gl.getUniformLocation(this.outputProgram, "u_saturation"),
+                highlightClamp: gl.getUniformLocation(this.outputProgram, "u_highlightClamp"),
                 dithering: gl.getUniformLocation(this.outputProgram, "u_dithering"),
                 time: gl.getUniformLocation(this.outputProgram, "u_time"),
                 scale: gl.getUniformLocation(this.outputProgram, "u_scale"),
@@ -346,6 +353,12 @@ class Kawarp {
     }
     set saturation(value) {
         this._saturation = Math.max(0, Math.min(3, value));
+    }
+    get highlightClamp() {
+        return this._targetHighlightClamp;
+    }
+    set highlightClamp(value) {
+        this._targetHighlightClamp = Math.max(0, Math.min(1, value));
     }
     get tintColor() {
         return this._tintColor;
@@ -660,7 +673,9 @@ class Kawarp {
             gl.viewport(0, 0, width, height);
             gl.bindTexture(gl.TEXTURE_2D, this.warpFBO.texture);
             gl.uniform1i(this.uniforms.output.texture, 0);
+            this._highlightClamp += (this._targetHighlightClamp - this._highlightClamp) * 0.08;
             gl.uniform1f(this.uniforms.output.saturation, this._saturation);
+            gl.uniform1f(this.uniforms.output.highlightClamp, this._highlightClamp);
             gl.uniform1f(this.uniforms.output.dithering, this._dithering);
             gl.uniform1f(this.uniforms.output.time, time);
             gl.uniform1f(this.uniforms.output.scale, this._scale);
@@ -686,7 +701,9 @@ class Kawarp {
             gl.viewport(0, 0, width, height);
             gl.bindTexture(gl.TEXTURE_2D, this.warpFBO.texture);
             gl.uniform1i(this.uniforms.output.texture, 0);
+            this._highlightClamp += (this._targetHighlightClamp - this._highlightClamp) * 0.08;
             gl.uniform1f(this.uniforms.output.saturation, this._saturation);
+            gl.uniform1f(this.uniforms.output.highlightClamp, this._highlightClamp);
             gl.uniform1f(this.uniforms.output.dithering, this._dithering);
             gl.uniform1f(this.uniforms.output.time, time);
             gl.uniform1f(this.uniforms.output.scale, this._scale);

@@ -79,9 +79,17 @@ window.AxioShaderEngine = (function() {
         if (!kawarp || !url || url === currentImage) return;
         currentImage = url;
         try {
+            kawarp.highlightClamp = 0;
             kawarp.loadImage(url).catch(e => {
                 console.warn('Kawarp loadImage failed:', e);
             });
+        } catch(e) {}
+    }
+
+    function setHighlightClamp(amount) {
+        if (!kawarp) return;
+        try {
+            kawarp.highlightClamp = amount;
         } catch(e) {}
     }
 
@@ -130,6 +138,7 @@ window.AxioShaderEngine = (function() {
         stop,
         loadImage,
         loadGradient,
+        setHighlightClamp,
         triggerBeat,
         get instance() { return kawarp; }
     };
@@ -5872,7 +5881,7 @@ function onPlayerStateChange(event) {
                     const avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255;
                     const whiteRatio = whitePixelCount / totalPixels;
 
-                    // Mobile scrim preserved; desktop uses Apple Music WebGL highlight tone-mapping + vibrant gradient fallback
+                    // Mobile scrim preserved; desktop enables Apple Music WebGL highlight clamp only on majorly white covers
                     const isMobileView = window.innerWidth <= 768;
                     const isMajorlyWhite = isMobileView && (whiteRatio >= 0.28 || avgLum >= 0.60);
                     const playerScreenEl = document.getElementById('player-screen');
@@ -5880,6 +5889,14 @@ function onPlayerStateChange(event) {
                         playerScreenEl.classList.toggle('white-poster-scrim', isMajorlyWhite);
                     }
                     document.body.classList.toggle('white-poster-scrim', isMajorlyWhite);
+
+                    const isWhiteCover = !isMobileView && (whiteRatio >= 0.42 || avgLum >= 0.64);
+                    if (window.AxioShaderEngine?.setHighlightClamp) {
+                        const ratioScore = Math.max(0, Math.min(1, (whiteRatio - 0.38) / 0.35));
+                        const lumScore = Math.max(0, Math.min(1, (avgLum - 0.60) / 0.25));
+                        const clampAmt = isWhiteCover ? Math.max(0.45, Math.min(1, Math.max(ratioScore, lumScore))) : 0;
+                        window.AxioShaderEngine.setHighlightClamp(clampAmt);
+                    }
 
                     if (!isMobileView && (whiteRatio >= 0.72 || avgLum >= 0.80) && window.AxioShaderEngine?.loadGradient) {
                         const rawPalette = extractVibrantPalette(ctx, 32, 32) || [];
