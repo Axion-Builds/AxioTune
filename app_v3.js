@@ -3919,6 +3919,13 @@ function onPlayerStateChange(event) {
                 tag: 'Syllable',
                 tagClass: 'syllable'
             },
+            unison: {
+                id: 'unison',
+                name: 'Unison',
+                desc: 'BetterLyrics community rich-synced TTML',
+                tag: 'Syllable',
+                tagClass: 'syllable'
+            },
             simpmusic: {
                 id: 'simpmusic',
                 name: 'SimpMusic',
@@ -3943,7 +3950,7 @@ function onPlayerStateChange(event) {
         };
 
         window.getLyricsSourcesOrder = function() {
-            const defaultOrder = ['lrcred', 'musixmatch', 'lyricsplus', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'];
+            const defaultOrder = ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'];
             try {
                 const saved = localStorage.getItem('axio_lyrics_sources_order');
                 if (saved) {
@@ -3963,7 +3970,7 @@ function onPlayerStateChange(event) {
         };
 
         window.getLyricsSourcesEnabled = function() {
-            const defaults = { lrcred: true, musixmatch: true, lyricsplus: true, paxsenix: true, betterlyrics: true, simpmusic: true, kugou: true, lrclib: true };
+            const defaults = { lrcred: true, musixmatch: true, lyricsplus: true, unison: true, paxsenix: true, betterlyrics: true, simpmusic: true, kugou: true, lrclib: true };
             try {
                 const saved = localStorage.getItem('axio_lyrics_sources_enabled');
                 if (saved) {
@@ -4430,7 +4437,7 @@ function onPlayerStateChange(event) {
 
                 // STEP 1: Try /api/lyrics (backend multi-provider API with exact 8-source fallback chain)
                 try {
-                    const order = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
+                    const order = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
                         .filter(k => (window.getLyricsSourcesEnabled ? window.getLyricsSourcesEnabled()[k] !== false : true))
                         .join(',');
                     const prioritize = window.getLyricsPrioritizeSyllable ? window.getLyricsPrioritizeSyllable() : true;

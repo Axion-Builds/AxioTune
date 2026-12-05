@@ -2168,6 +2168,74 @@ async def fetch_betterlyrics_lyrics(title: str, artist: str, client: httpx.Async
         pass
     return None
 
+async def fetch_unison_lyrics(videoId: str, title: str, artist: str, client: httpx.AsyncClient):
+    """Unison (BetterLyrics): Community-synced TTML/LRC lyrics by videoId or search."""
+    headers = {"User-Agent": "AxioTune/1.0"}
+    base = "https://unison.betterlyrics.org"
+
+    def _build_result(data: dict):
+        if not isinstance(data, dict):
+            return None
+        raw = data.get("lyrics")
+        if not raw or not isinstance(raw, str):
+            return None
+        fmt = str(data.get("format") or "").lower()
+        if fmt == "ttml" or "<tt" in raw.lower():
+            parsed = parse_ttml_lyrics(raw)
+            has_words = bool(parsed and any(len(l.get("words", [])) > 1 for l in parsed))
+            lyr_type = "word_synced" if has_words else "line_synced"
+        else:
+            parsed = parse_synced_lrc(raw)
+            lyr_type = "line_synced"
+        if not parsed:
+            return None
+        submitter = data.get("submitter") or {}
+        sub_name = submitter.get("displayName") or ""
+        sub_key = submitter.get("keyId") or ""
+        vid = data.get("videoId") or videoId or ""
+        return {
+            "id": "unison",
+            "provider": "Unison",
+            "provider_badge": "Unison",
+            "name": f"Unison • {sub_name}" if sub_name else "Unison (Community)",
+            "type": lyr_type,
+            "lines": parsed,
+            "raw_lrc": raw,
+            "attribution_url": f"{base}/song/{vid}" if vid else base,
+            "submitter_url": f"{base}/curator/{sub_key}" if sub_key else "",
+        }
+
+    try:
+        if videoId:
+            r = await client.get(f"{base}/lyrics", params={"v": videoId}, headers=headers, timeout=5.0)
+            if r.status_code == 200:
+                res = _build_result((r.json() or {}).get("data"))
+                if res:
+                    return res
+
+        q = f"{title} {artist}".strip()
+        if q:
+            sr = await client.get(f"{base}/lyrics/search", params={"q": q}, headers=headers, timeout=5.0)
+            if sr.status_code == 200:
+                items = (sr.json() or {}).get("data") or []
+                if isinstance(items, list) and items:
+                    top = items[0]
+                    tid = top.get("id")
+                    tvid = top.get("videoId")
+                    if tid:
+                        dr = await client.get(f"{base}/lyrics/{tid}", headers=headers, timeout=5.0)
+                    elif tvid:
+                        dr = await client.get(f"{base}/lyrics", params={"v": tvid}, headers=headers, timeout=5.0)
+                    else:
+                        dr = None
+                    if dr is not None and dr.status_code == 200:
+                        res = _build_result((dr.json() or {}).get("data"))
+                        if res:
+                            return res
+    except Exception:
+        pass
+    return None
+
 async def fetch_simpmusic_lyrics(videoId: str, client: httpx.AsyncClient):
     """SimpMusic: Matched on the video, so never wrong."""
     if not videoId:
@@ -2296,7 +2364,7 @@ async def get_lyrics(
     videoId: str = "",
     title: str = "",
     artist: str = "",
-    order: str = "lrcred,musixmatch,lyricsplus,betterlyrics,paxsenix,simpmusic,kugou,lrclib",
+    order: str = "lrcred,musixmatch,lyricsplus,unison,betterlyrics,paxsenix,simpmusic,kugou,lrclib",
     prioritize_syllable: bool = True,
     paxsenix_key: str = "",
     betterlyrics_key: str = "",
@@ -2312,7 +2380,7 @@ async def get_lyrics(
 
     provider_keys = [k.strip().lower() for k in (order or "").split(",") if k.strip()]
     if not provider_keys:
-        provider_keys = ["lrcred", "musixmatch", "lyricsplus", "betterlyrics", "paxsenix", "simpmusic", "kugou", "lrclib"]
+        provider_keys = ["lrcred", "musixmatch", "lyricsplus", "unison", "betterlyrics", "paxsenix", "simpmusic", "kugou", "lrclib"]
 
     sources = []
     active_source = None
@@ -2330,6 +2398,8 @@ async def get_lyrics(
                 tasks.append(("lyricsplus", fetch_lyricsplus_lyrics(c_title, c_artist, client)))
             elif p_key == "betterlyrics":
                 tasks.append(("betterlyrics", fetch_betterlyrics_lyrics(c_title, c_artist, client, betterlyrics_key)))
+            elif p_key == "unison":
+                tasks.append(("unison", fetch_unison_lyrics(videoId, c_title, c_artist, client)))
             elif p_key == "paxsenix":
                 if paxsenix_key:
                     tasks.append(("paxsenix", fetch_paxsenix_lyrics(c_title, c_artist, paxsenix_key, client)))
