@@ -3866,10 +3866,17 @@ function onPlayerStateChange(event) {
                     item.className = `source-item ${sIdx === idx ? 'active' : ''}`;
                     const tag = src.type === 'word_synced' ? 'Word-by-Word' : (src.type === 'plain_text' ? 'Plain Text' : 'Line-Synced');
                     const icon = src.type === 'word_synced' ? '✨' : (src.type === 'plain_text' ? '📄' : '🎵');
+                    const linkHtml = src.attribution_url
+                        ? `<a href="${escapeHtml(src.attribution_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="View on Unison" style="color:inherit;opacity:0.7;text-decoration:underline;font-size:11px;margin-left:4px;">Unison</a>`
+                        : '';
+                    const curatorHtml = src.submitter_url
+                        ? `<a href="${escapeHtml(src.submitter_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="View submitter on Unison" style="color:inherit;opacity:0.7;text-decoration:underline;font-size:11px;margin-left:4px;">Curator</a>`
+                        : '';
                     item.innerHTML = `
                         <span style="display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                             <span>${icon}</span>
                             <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(src.name || src.provider || 'Source')}</span>
+                            ${linkHtml}${curatorHtml}
                         </span>
                         <span class="source-item-tag ${src.type || ''}">${tag}</span>
                     `;

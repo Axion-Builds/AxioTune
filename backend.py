@@ -326,6 +326,23 @@ app.add_middleware(
 def read_root():
     return FileResponse("index.html", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"})
 
+@app.get("/robots.txt")
+def robots_txt():
+    return Response(
+        content="User-agent: *\nAllow: /\nSitemap: https://axiotune.onrender.com/sitemap.xml\n",
+        media_type="text/plain"
+    )
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        '  <url><loc>https://axiotune.onrender.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n'
+        '</urlset>\n'
+    )
+    return Response(content=xml, media_type="application/xml")
+
 @app.get("/{filename}.jpg")
 def get_jpg(filename: str):
     if os.path.exists(f"{filename}.jpg"):

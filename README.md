@@ -2,10 +2,11 @@
 
   <img src="logo.png?v=4" alt="AxioTune Logo" width="104" height="104" style="border-radius: 24px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);" />
 
-  # A X I O T U N E
+  # AxioTune
   ### The Audiophile Web Streaming Platform Engineered for Aesthetic & Performance
 
   <p align="center">
+    <b>AxioTune</b> is a free, open-source web music streaming client with Apple Liquid Glass UI, real-time syllable-level karaoke lyrics, 3D vinyl engine, and Web Audio DSP studio.<br/>
     <b>Apple Liquid Glass Architecture &middot; Syllable-Level Karaoke Sync &middot; 3D Vinyl Engine &middot; Web Audio DSP Studio</b>
   </p>
 
