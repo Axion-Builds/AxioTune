@@ -193,6 +193,176 @@
     <link rel="stylesheet" href="mobile_polish.css?v=8">
 </head>
 <body class="">
+    <!-- Desktop Liquid Glass Opening Reveal (> 768px only) -->
+    <style>
+    #axio-boot-curtain {
+        display: none;
+    }
+    @media (min-width: 769px) {
+        #axio-boot-curtain {
+            position: fixed;
+            inset: 0;
+            z-index: 9999990;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            background: radial-gradient(circle at 50% 42%, rgba(28, 28, 42, 0.88) 0%, rgba(8, 8, 13, 0.97) 75%);
+            -webkit-backdrop-filter: blur(36px) saturate(190%);
+            backdrop-filter: blur(36px) saturate(190%);
+            opacity: 1;
+            transform: scale(1);
+            pointer-events: all;
+            transition: opacity 0.62s cubic-bezier(0.16, 1, 0.3, 1),
+                        transform 0.68s cubic-bezier(0.16, 1, 0.3, 1),
+                        filter 0.62s cubic-bezier(0.16, 1, 0.3, 1);
+            will-change: opacity, transform, filter;
+        }
+        #axio-boot-curtain.is-leaving {
+            opacity: 0;
+            transform: scale(1.045);
+            filter: blur(18px);
+            pointer-events: none;
+        }
+        #axio-boot-curtain.is-done {
+            display: none !important;
+        }
+        .axio-boot-mark {
+            position: relative;
+            width: 76px;
+            height: 76px;
+            border-radius: 22px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 100%);
+            box-shadow:
+                inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.42),
+                inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+                0 20px 48px rgba(0, 0, 0, 0.55);
+            animation: axioBootLogo 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .axio-boot-mark img {
+            width: 46px;
+            height: 46px;
+            object-fit: contain;
+            filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.55));
+        }
+        .axio-boot-word {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 1.45rem;
+            font-weight: 800;
+            letter-spacing: 0.24em;
+            text-indent: 0.24em;
+            color: #ffffff;
+            animation: axioBootWord 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+        }
+        .axio-boot-bar {
+            width: 140px;
+            height: 2px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            animation: axioBootWord 0.5s ease 0.14s both;
+        }
+        .axio-boot-bar::after {
+            content: '';
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.25), #ffffff, rgba(255, 255, 255, 0.25));
+            transform-origin: left center;
+            animation: axioBootSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+        }
+        @keyframes axioBootLogo {
+            from { opacity: 0; transform: scale(0.76) translateY(10px); filter: blur(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+        }
+        @keyframes axioBootWord {
+            from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+            to { opacity: 1; transform: translateY(0); filter: blur(0); }
+        }
+        @keyframes axioBootSweep {
+            from { transform: scaleX(0); }
+            to { transform: scaleX(1); }
+        }
+
+        /* Staggered desktop Home reveal right as curtain clears */
+        body.axio-boot-prep #pc-sticky-header {
+            opacity: 0 !important;
+            transform: translateY(-14px);
+        }
+        body.axio-boot-prep #home-screen .home-section,
+        body.axio-boot-prep #ax-desktop-stacks {
+            opacity: 0;
+            transform: translateY(22px);
+        }
+        body.axio-boot-reveal #pc-sticky-header {
+            opacity: 1 !important;
+            transform: translateY(0);
+            transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body.axio-boot-reveal #home-screen .home-section,
+        body.axio-boot-reveal #ax-desktop-stacks {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body.axio-boot-reveal #home-quick-picks-section { transition-delay: 0.04s; }
+        body.axio-boot-reveal #jump-back-in-section { transition-delay: 0.09s; }
+        body.axio-boot-reveal #home-taste-mix-section { transition-delay: 0.14s; }
+        body.axio-boot-reveal #ax-desktop-stacks { transition-delay: 0.18s; }
+        body.axio-boot-reveal #home-top-artists-section { transition-delay: 0.22s; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #axio-boot-curtain { display: none !important; }
+    }
+    </style>
+
+    <div id="axio-boot-curtain" aria-hidden="true">
+        <div class="axio-boot-mark"><img src="logo.png?v=6" alt=""></div>
+        <div class="axio-boot-word">AXIØTUNE</div>
+        <div class="axio-boot-bar"></div>
+    </div>
+    <script>
+    (function () {
+        var curtain = document.getElementById('axio-boot-curtain');
+        if (!curtain || window.innerWidth <= 768 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (curtain) curtain.classList.add('is-done');
+            return;
+        }
+        document.body.classList.add('axio-boot-prep');
+        var t0 = performance.now();
+        var done = false;
+        function finishCurtain() {
+            if (done) return;
+            done = true;
+            var elapsed = performance.now() - t0;
+            var wait = Math.max(0, 920 - elapsed);
+            setTimeout(function () {
+                var loginEl = document.getElementById('axio-login-screen');
+                if (loginEl && !loginEl.classList.contains('login-dismissed')) {
+                    curtain.classList.add('is-done');
+                    document.body.classList.remove('axio-boot-prep', 'axio-boot-reveal');
+                    return;
+                }
+                curtain.classList.add('is-leaving');
+                document.body.classList.add('axio-boot-reveal');
+                setTimeout(function () {
+                    curtain.classList.add('is-done');
+                    document.body.classList.remove('axio-boot-prep', 'axio-boot-reveal');
+                }, 760);
+            }, wait);
+        }
+        if (document.readyState === 'complete') {
+            requestAnimationFrame(finishCurtain);
+        } else {
+            window.addEventListener('load', finishCurtain);
+            setTimeout(finishCurtain, 1450);
+        }
+    })();
+    </script>
+
     <!-- ══════════════════════════════════════════════════════════════
          MINIMALIST AUDIOPHILE INTRO — Ultra-Fluid Apple-Spec Experience
     ══════════════════════════════════════════════════════════════ -->
