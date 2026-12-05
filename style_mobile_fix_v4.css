@@ -12439,13 +12439,17 @@ body.focus-screen-active #mini-player {
     transition: opacity 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
 }
 
-/* Scrim is ONLY active on majorly white covers */
+/* Scrim is ONLY active on majorly white covers (mobile fallback only; desktop uses Kawarp tone-mapping) */
 #player-screen.white-poster-scrim::before,
 body.white-poster-scrim #player-screen::before {
     opacity: 1 !important;
 }
 
 @media (min-width: 769px) {
+    #player-screen.white-poster-scrim::before,
+    body.white-poster-scrim #player-screen::before {
+        opacity: 0 !important;
+    }
     #player-screen #left-panel,
     #player-screen #right-panel {
         z-index: 2;

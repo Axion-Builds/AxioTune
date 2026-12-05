@@ -85,6 +85,14 @@ window.AxioShaderEngine = (function() {
         } catch(e) {}
     }
 
+    function loadGradient(colors, angle = 135) {
+        if (!kawarp || !Array.isArray(colors) || colors.length < 2) return;
+        currentImage = null;
+        try {
+            kawarp.loadGradient(colors, angle);
+        } catch(e) {}
+    }
+
     function triggerBeat(intensity = 1.0) {
         beatPulse = Math.min(2.0, beatPulse + intensity * 0.8);
     }
@@ -121,6 +129,7 @@ window.AxioShaderEngine = (function() {
         start,
         stop,
         loadImage,
+        loadGradient,
         triggerBeat,
         get instance() { return kawarp; }
     };
@@ -3488,7 +3497,7 @@ function onPlayerStateChange(event) {
             if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
             const rPanel = document.getElementById('right-panel');
             const playerScr = document.getElementById('player-screen');
-            if (rPanel?.dataset.view === 'queue' && playerScr?.classList.contains('mobile-queue-active')) {
+            if (window.innerWidth <= 768 && rPanel?.dataset.view === 'queue' && playerScr?.classList.contains('mobile-queue-active')) {
                 playerScr.classList.remove('mobile-queue-active');
                 playerScr.classList.add('cinematic-mode');
                 playerQueueBtn.classList.remove('active');
@@ -5863,13 +5872,35 @@ function onPlayerStateChange(event) {
                     const avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255;
                     const whiteRatio = whitePixelCount / totalPixels;
 
-                    // OPTION 1 CONDITIONAL SCRIM: Only activate dark scrim if poster is majorly white
-                    const isMajorlyWhite = (whiteRatio >= 0.28 || avgLum >= 0.60);
+                    // Mobile scrim preserved; desktop uses Apple Music WebGL highlight tone-mapping + vibrant gradient fallback
+                    const isMobileView = window.innerWidth <= 768;
+                    const isMajorlyWhite = isMobileView && (whiteRatio >= 0.28 || avgLum >= 0.60);
                     const playerScreenEl = document.getElementById('player-screen');
                     if (playerScreenEl) {
                         playerScreenEl.classList.toggle('white-poster-scrim', isMajorlyWhite);
                     }
                     document.body.classList.toggle('white-poster-scrim', isMajorlyWhite);
+
+                    if (!isMobileView && (whiteRatio >= 0.72 || avgLum >= 0.80) && window.AxioShaderEngine?.loadGradient) {
+                        const rawPalette = extractVibrantPalette(ctx, 32, 32) || [];
+                        const richHex = rawPalette
+                            .map(([r, g, b]) => {
+                                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                                const sat = max === 0 ? 0 : (max - min) / max;
+                                return { r, g, b, sat };
+                            })
+                            .filter(c => c.sat >= 0.18)
+                            .slice(0, 4)
+                            .map(({ r, g, b }) => {
+                                const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                                const scale = lum > 0.42 ? (0.42 / lum) : 1;
+                                return `rgb(${Math.round(r * scale)}, ${Math.round(g * scale)}, ${Math.round(b * scale)})`;
+                            });
+                        const stops = richHex.length >= 2
+                            ? richHex
+                            : ['#23293a', '#353e56', '#181c29', '#2b3246'];
+                        window.AxioShaderEngine.loadGradient(stops, 135);
+                    }
 
                     sideNavEl?.style.setProperty('--chameleon-glow', `rgba(${avgR},${avgG},${avgB},0.12)`);
 

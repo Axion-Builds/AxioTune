@@ -168,7 +168,16 @@ const OUTPUT_SHADER = `
     color.rgb *= vignette;
 
     float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-    color.rgb = mix(vec3(gray), color.rgb, u_saturation);
+    float satBoost = mix(u_saturation, u_saturation * 1.45, smoothstep(0.42, 0.92, gray));
+    color.rgb = mix(vec3(gray), color.rgb, satBoost);
+    color.rgb = max(color.rgb, 0.0);
+
+    // Apple Music style soft highlight compression: prevents glaring white posters
+    // from washing out lyrics while preserving vibrant color clouds
+    float luma = max(dot(color.rgb, vec3(0.299, 0.587, 0.114)), 0.0001);
+    float maxLuma = 0.34;
+    float mappedLuma = (luma * maxLuma) / (luma + maxLuma * 0.65);
+    color.rgb = clamp(color.rgb * (mappedLuma / luma), 0.0, 1.0);
 
     highp vec2 pixelPos = floor(v_texCoord * u_resolution);
     highp float noise = hash(vec3(pixelPos, floor(u_time * 60.0)));
