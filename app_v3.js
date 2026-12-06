@@ -14,41 +14,55 @@ window.AxioShaderEngine = (function() {
     let canvas, kawarp;
     let isRunning = false;
     let currentImage = null;
+    let pendingImage = null;
     let beatPulse = 0.0;
     let animId = null;
+
+    function syncCanvasResolution() {
+        if (!canvas) return;
+        const scale = 0.5;
+        canvas.width = Math.max(1, Math.round(window.innerWidth * scale));
+        canvas.height = Math.max(1, Math.round(window.innerHeight * scale));
+        if (kawarp) kawarp.resize();
+    }
 
     function init() {
         if (window.innerWidth <= 768) {
             return; // Pure OLED black on mobile - prevent mobile GPU overheat & battery drain
         }
+        if (kawarp) return;
         canvas = document.getElementById('webgl-shader-canvas');
         if (!canvas) return;
 
         try {
             if (typeof window.Kawarp !== 'undefined') {
+                syncCanvasResolution();
                 kawarp = new window.Kawarp(canvas, {
-                    warpIntensity: 0.95,
+                    warpIntensity: 0.9,
                     blurPasses: 8,
-                    animationSpeed: 0.28,
-                    saturation: 1.35,
+                    animationSpeed: 0.8,
+                    saturation: 1.5,
+                    tintColor: [0.157, 0.157, 0.235],
+                    tintIntensity: 0.08,
                     dithering: 0.008,
-                    transitionDuration: 1200
+                    transitionDuration: 1000,
+                    scale: 1.0
                 });
 
                 kawarp.start();
                 isRunning = true;
                 startBeatLoop();
-                
-                // If a cover image is already loaded, load it immediately into Kawarp
+
                 const coverArt = document.getElementById('cover-art');
-                if (coverArt && coverArt.src && coverArt.src !== window.location.href) {
-                    const title = (document.getElementById('track-title')?.textContent || '').trim();
-                    const artist = (document.getElementById('track-artist')?.textContent || '').trim();
-                    const proxyUrl = '/api/cover?yt_thumb=' + encodeURIComponent(coverArt.src) + '&q=' + encodeURIComponent(title + ' ' + artist);
-                    loadImage(proxyUrl);
+                const toLoad = pendingImage || ((coverArt && coverArt.src && coverArt.src !== window.location.href && !coverArt.src.includes('default_cover.jpg'))
+                    ? (coverArt.src.startsWith('data:') || coverArt.src.startsWith('blob:') || coverArt.src.startsWith('/')
+                        ? coverArt.src
+                        : ('/api/cover?yt_thumb=' + encodeURIComponent(coverArt.src) + '&q=' + encodeURIComponent(((document.getElementById('track-title')?.textContent || '') + ' ' + (document.getElementById('track-artist')?.textContent || '')).trim())))
+                    : null);
+                pendingImage = null;
+                if (toLoad) {
+                    loadImage(toLoad);
                 }
-            } else {
-                setTimeout(init, 80);
             }
         } catch(e) {
             console.warn('Kawarp init error:', e);
@@ -56,17 +70,18 @@ window.AxioShaderEngine = (function() {
     }
 
     function startBeatLoop() {
+        if (animId !== null) return;
         function loop() {
             if (kawarp && isRunning) {
                 if (typeof audioPlayer !== 'undefined' && !audioPlayer.paused) {
                     const t = performance.now() * 0.001;
                     const rPulse = (Math.sin(t * 4.5) * 0.5 + 0.5) * 0.35;
                     beatPulse = Math.max(beatPulse, rPulse);
-                    kawarp.warpIntensity = 0.95 + beatPulse * 0.12;
-                    kawarp.animationSpeed = 0.28 + beatPulse * 0.08;
+                    kawarp.warpIntensity = Math.min(1.0, 0.9 + beatPulse * 0.08);
+                    kawarp.animationSpeed = 0.78 + beatPulse * 0.18;
                 } else if (kawarp) {
-                    kawarp.warpIntensity = 0.95;
-                    kawarp.animationSpeed = 0.26;
+                    kawarp.warpIntensity = 0.9;
+                    kawarp.animationSpeed = 0.28;
                 }
                 beatPulse *= 0.95;
             }
@@ -76,21 +91,35 @@ window.AxioShaderEngine = (function() {
     }
 
     function loadImage(url) {
-        if (!kawarp || !url || url === currentImage) return;
+        if (!url) return;
+        if (!kawarp) {
+            pendingImage = url;
+            return;
+        }
+        if (url === currentImage) return;
         currentImage = url;
+        setHighlightClamp(0);
         try {
-            kawarp.highlightClamp = 0;
             kawarp.loadImage(url).catch(e => {
                 console.warn('Kawarp loadImage failed:', e);
             });
         } catch(e) {}
     }
 
-    function setHighlightClamp(amount) {
-        if (!kawarp) return;
-        try {
-            kawarp.highlightClamp = amount;
-        } catch(e) {}
+    function setHighlightClamp(amount, highlightLum) {
+        if (!canvas) canvas = document.getElementById('webgl-shader-canvas');
+        if (!canvas) return;
+        if (!amount || amount <= 0.001) {
+            canvas.style.filter = '';
+            if (kawarp) kawarp.tintIntensity = 0.08;
+            return;
+        }
+        const lum = typeof highlightLum === 'number' ? highlightLum : 0.88;
+        const bright = window.AxioArtworkBrightness
+            ? window.AxioArtworkBrightness.brightnessForHighlight(lum, Math.min(1, amount * 0.75))
+            : Math.max(0.38, 1 - amount * 0.48);
+        canvas.style.filter = `brightness(${bright.toFixed(3)}) saturate(1.16)`;
+        if (kawarp) kawarp.tintIntensity = 0.26;
     }
 
     function loadGradient(colors, angle = 135) {
@@ -119,10 +148,14 @@ window.AxioShaderEngine = (function() {
     window.addEventListener('resize', () => {
         if (window.innerWidth <= 768) {
             stop();
-        } else if (!isRunning && kawarp) {
-            start();
+        } else {
+            syncCanvasResolution();
+            if (!isRunning && kawarp) start();
+            else if (!kawarp) init();
         }
     }, { passive: true });
+
+    window.addEventListener('axio:kawarp-ready', () => init(), { once: true });
 
     if (document.getElementById('webgl-shader-canvas')) {
         setTimeout(init, 10);
@@ -4722,6 +4755,7 @@ function onPlayerStateChange(event) {
             scrollVelY = 0;
             window._currentLyricsType = 'none';
             window._currentPlainTextLyrics = '';
+            if (window.AxioBraccato) window.AxioBraccato.clear();
             if (rightPanel) rightPanel.classList.remove('plain-lyrics-mode');
             if (lyricsContainer) {
                 lyricsContainer.classList.remove('plain-lyrics-mode');
@@ -5218,6 +5252,7 @@ function onPlayerStateChange(event) {
             scrollVelY = 0;
             window._currentLyricsType = 'plain_text';
             window._currentPlainTextLyrics = plainText || '';
+            if (window.AxioBraccato) window.AxioBraccato.clear();
 
             if (rightPanel) {
                 rightPanel.classList.add('plain-lyrics-mode');
@@ -5285,15 +5320,40 @@ function onPlayerStateChange(event) {
         window.getLyricsData = function() { return lyricsData; };
         window.setLyricsData = function(val) { lyricsData = val; };
 
+        function bindBraccatoClock() {
+            if (!window.AxioBraccato) return;
+            window.AxioBraccato.bindClock(() => ({
+                timeS: Math.max(0, (audioPlayer.currentTime || 0) + (window._lyricsTimeOffset || 0)),
+                playing: !audioPlayer.paused
+            }));
+        }
+        bindBraccatoClock();
+        window.addEventListener('axio:braccato-ready', () => {
+            bindBraccatoClock();
+            if (window.innerWidth > 768 && lyricsData && lyricsData.length > 0 && window._currentLyricsType !== 'plain_text') {
+                renderLyrics();
+            }
+        });
+
         function renderLyrics() {
             lyricsContainer.innerHTML = '';
             wordElements = []; lineElements = []; activeLineIndex = -1;
 
             if (!lyricsData || lyricsData.length === 0) {
+                if (window.AxioBraccato) window.AxioBraccato.clear();
                 if (window._currentLyricsType === 'plain_text' && window._currentPlainTextLyrics) {
                     renderPlainLyrics(window._currentPlainTextLyrics);
                 }
                 return;
+            }
+
+            if (window.innerWidth > 768 && window._currentLyricsType !== 'plain_text' && window.AxioBraccato) {
+                bindBraccatoClock();
+                if (window.AxioBraccato.setLyrics(lyricsData, window._currentLyricsType, rightPanel)) {
+                    return;
+                }
+            } else if (window.AxioBraccato) {
+                window.AxioBraccato.clear();
             }
 
             if (rightPanel) rightPanel.classList.remove('plain-lyrics-mode');
@@ -5386,7 +5446,10 @@ function onPlayerStateChange(event) {
         function animationLoop() {
             if (!isDraggingProgress) updateProgressUI();
             if (!window._appTabHidden) {
-                if (lineElements && lineElements.length > 0 && window._currentLyricsType !== 'plain_text') {
+                const usingBraccato = window.innerWidth > 768 && rightPanel?.classList.contains('braccato-active');
+                if (usingBraccato) {
+                    window.AxioBraccato?.updateTeaserFromActive();
+                } else if (lineElements && lineElements.length > 0 && window._currentLyricsType !== 'plain_text') {
                     // Focus Mode: We let it scroll, but CSS will fade it out to prevent lag
                     if (!audioPlayer.paused) processLyricsFrame();
                     else if (Math.abs(targetY - currentY) > 0.1 || Math.abs(scrollVelY) > 0.4) lerpScroll();
@@ -5906,10 +5969,13 @@ function onPlayerStateChange(event) {
 
                     const isWhiteCover = !isMobileView && (whiteRatio >= 0.42 || avgLum >= 0.64);
                     if (window.AxioShaderEngine?.setHighlightClamp) {
+                        const highlightLum = window.AxioArtworkBrightness
+                            ? window.AxioArtworkBrightness.measureHighlightLuminance(data)
+                            : Math.min(1, avgLum + 0.18);
                         const ratioScore = Math.max(0, Math.min(1, (whiteRatio - 0.38) / 0.35));
                         const lumScore = Math.max(0, Math.min(1, (avgLum - 0.60) / 0.25));
                         const clampAmt = isWhiteCover ? Math.max(0.45, Math.min(1, Math.max(ratioScore, lumScore))) : 0;
-                        window.AxioShaderEngine.setHighlightClamp(clampAmt);
+                        window.AxioShaderEngine.setHighlightClamp(clampAmt, highlightLum);
                     }
 
                     if (!isMobileView && (whiteRatio >= 0.72 || avgLum >= 0.80) && window.AxioShaderEngine?.loadGradient) {
