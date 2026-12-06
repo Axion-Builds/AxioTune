@@ -2339,19 +2339,46 @@ function onPlayerStateChange(event) {
             autoplay: true, sleepTimerMins: 0,
             normalizeVolume: false, lyricsFontSize: 'medium',
             lyricsFont: 'default', titleFont: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Inter", sans-serif', headingFont: 'Newsreader', lyricsStyle: 'bold',
+            lyricsTransition: 'cascade',
             miniPlayerStyle: 'pill', doubleTapSeek: true,
             haptic: true, incognito: false
         };
 
+        const LEGACY_LYRICS_SIZE_MAP = {
+            'clamp(0.9rem,1.8vw,1.6rem)': 'small',
+            'clamp(1.2rem,2.5vw,2.2rem)': 'medium',
+            'clamp(1.5rem,3.2vw,2.8rem)': 'large',
+            'clamp(1.8rem,4vw,3.5rem)': 'xlarge'
+        };
+        const VALID_LYRICS_TRANSITIONS = ['cascade', 'spring', 'slide', 'cinematic'];
+
+        function normalizeLyricsFontSizeKey(val) {
+            if (!val) return 'medium';
+            if (LEGACY_LYRICS_SIZE_MAP[val]) return LEGACY_LYRICS_SIZE_MAP[val];
+            if (['small', 'medium', 'large', 'xlarge'].includes(val)) return val;
+            return 'medium';
+        }
+
         function loadSettings() {
             try {
                 const s = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+                let changed = false;
                 const oldRainbowColors = ['#ff476d', '#bf5af2', '#0a84ff', '#30d158', '#ffd60a', '#ff9f0a', '#ff375f', '#64d2ff'];
                 if (oldRainbowColors.includes((s.accentColor || '').toLowerCase())) {
                     s.accentColor = '#ffffff';
                     s.accentRgb = '255,255,255';
-                    saveSettings(s);
+                    changed = true;
                 }
+                const normalizedSize = normalizeLyricsFontSizeKey(s.lyricsFontSize);
+                if (LEGACY_LYRICS_SIZE_MAP[s.lyricsFontSize]) {
+                    s.lyricsFontSize = normalizedSize;
+                    changed = true;
+                }
+                if (!VALID_LYRICS_TRANSITIONS.includes(s.lyricsTransition)) {
+                    s.lyricsTransition = 'cascade';
+                    changed = true;
+                }
+                if (changed) saveSettings(s);
                 return s;
             }
             catch(e) { return { ...DEFAULT_SETTINGS }; }
@@ -2382,16 +2409,20 @@ function onPlayerStateChange(event) {
 
             // Section heading font locked permanently to Apple HIG SF Pro Display
             root.style.setProperty('--font-heading', '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif');
-            // Lyrics font size & family & style
+            // Lyrics font size & family & style & line transition animation
             const fontSizeMap = {
-                small: 'clamp(0.9rem,1.8vw,1.6rem)',
-                medium: 'clamp(1.2rem,2.5vw,2.2rem)',
-                large: 'clamp(1.5rem,3.2vw,2.8rem)',
-                xlarge: 'clamp(1.8rem,4vw,3.5rem)'
+                small: 'clamp(1.18rem, 2.15vw, 2.0rem)',
+                medium: 'clamp(1.5rem, 2.85vw, 2.65rem)',
+                large: 'clamp(1.8rem, 3.35vw, 3.15rem)',
+                xlarge: 'clamp(2.1rem, 3.95vw, 3.75rem)'
             };
-            const resolvedFontSize = fontSizeMap[s.lyricsFontSize]
+            const sizeKey = normalizeLyricsFontSizeKey(s.lyricsFontSize);
+            const resolvedFontSize = fontSizeMap[sizeKey]
                 || (typeof s.lyricsFontSize === 'string' && (s.lyricsFontSize.includes('rem') || s.lyricsFontSize.includes('px')) ? s.lyricsFontSize : fontSizeMap.medium);
             root.style.setProperty('--lyrics-font-size', resolvedFontSize);
+
+            const transitionMode = VALID_LYRICS_TRANSITIONS.includes(s.lyricsTransition) ? s.lyricsTransition : 'cascade';
+            root.dataset.lyricsTransition = transitionMode;
 
             const fontMap = {
                 default: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Helvetica Neue', sans-serif",
@@ -2425,7 +2456,12 @@ function onPlayerStateChange(event) {
                 styleTag.textContent =
                     '#braccato-desktop-lyrics .blyrics--active { --blyrics-font-weight: 700; }';
             }
-            if (window.AxioBraccato?.reapplyTheme) {
+            if (typeof applyLyricsAnimationSettings === 'function') {
+                applyLyricsAnimationSettings();
+            }
+            if (window.AxioBraccato?.setTransitionMode) {
+                window.AxioBraccato.setTransitionMode(transitionMode);
+            } else if (window.AxioBraccato?.reapplyTheme) {
                 window.AxioBraccato.reapplyTheme();
             }
             // Playback speed
@@ -2478,18 +2514,14 @@ function onPlayerStateChange(event) {
             if (apt) apt.checked = s.autoplay;
             const nv = document.getElementById('normalize-toggle');
             if (nv) nv.checked = s.normalizeVolume;
-            const sizeAlias = {
-                small: 'clamp(0.9rem,1.8vw,1.6rem)',
-                medium: 'clamp(1.2rem,2.5vw,2.2rem)',
-                large: 'clamp(1.5rem,3.2vw,2.8rem)',
-                xlarge: 'clamp(1.8rem,4vw,3.5rem)'
-            };
             const lss = document.getElementById('lyrics-size-select');
-            if (lss) lss.value = sizeAlias[s.lyricsFontSize] || s.lyricsFontSize || sizeAlias.medium;
+            if (lss) lss.value = normalizeLyricsFontSizeKey(s.lyricsFontSize);
             const lfs = document.getElementById('lyrics-font-select');
             if (lfs) lfs.value = s.lyricsFont || 'default';
             const lst = document.getElementById('lyrics-style-select');
             if (lst) lst.value = s.lyricsStyle || 'bold';
+            const ltr = document.getElementById('lyrics-transition-select');
+            if (ltr) ltr.value = VALID_LYRICS_TRANSITIONS.includes(s.lyricsTransition) ? s.lyricsTransition : 'cascade';
             const ltl = document.getElementById('lyrics-translate-lang-select');
             if (ltl) ltl.value = localStorage.getItem('axio_lyrics_target_lang') || window._lyricsTargetLang || 'en';
             const ldp = document.getElementById('lyrics-default-provider-select');
@@ -2625,6 +2657,11 @@ function onPlayerStateChange(event) {
             // Lyrics style
             document.getElementById('lyrics-style-select')?.addEventListener('change', (e) => {
                 appSettings.lyricsStyle = e.target.value;
+                saveSettings(appSettings); applySettings(appSettings);
+            });
+            // Lyrics line transition animation
+            document.getElementById('lyrics-transition-select')?.addEventListener('change', (e) => {
+                appSettings.lyricsTransition = VALID_LYRICS_TRANSITIONS.includes(e.target.value) ? e.target.value : 'cascade';
                 saveSettings(appSettings); applySettings(appSettings);
             });
             // Lyrics Translation Language
@@ -5380,6 +5417,10 @@ function onPlayerStateChange(event) {
         bindBraccatoClock();
         window.addEventListener('axio:braccato-ready', () => {
             bindBraccatoClock();
+            const mode = VALID_LYRICS_TRANSITIONS.includes(appSettings?.lyricsTransition) ? appSettings.lyricsTransition : 'cascade';
+            document.documentElement.dataset.lyricsTransition = mode;
+            if (typeof applyLyricsAnimationSettings === 'function') applyLyricsAnimationSettings();
+            window.AxioBraccato?.setTransitionMode?.(mode);
             if (window.innerWidth > 768 && lyricsData && lyricsData.length > 0 && window._currentLyricsType !== 'plain_text') {
                 renderLyrics();
             }
@@ -5653,9 +5694,13 @@ function onPlayerStateChange(event) {
             }
             const diff = targetY - currentY;
             if (Math.abs(diff) > 0.25 || Math.abs(scrollVelY) > 0.4) {
-                // Critically damped spring (zeta ~ 1.001): silky frame-1 acceleration & zero overshoot
-                const stiffness = 58;
-                const damping = 15.25;
+                const springPresets = {
+                    cascade:   { stiffness: 58, damping: 15.25 },
+                    spring:    { stiffness: 92, damping: 14.0 },
+                    slide:     { stiffness: 68, damping: 16.5 },
+                    cinematic: { stiffness: 42, damping: 13.0 }
+                };
+                const { stiffness, damping } = springPresets[appSettings?.lyricsTransition] || springPresets.cascade;
                 const accel = diff * stiffness - scrollVelY * damping;
                 scrollVelY += accel * dt;
                 currentY += scrollVelY * dt;
@@ -9195,7 +9240,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 // --- LYRICS ANIMATION STYLE SETTINGS CONTROLLER ---
-const defaultLyricsSettings = {
+var defaultLyricsSettings = {
     lineBounce: false,
     bounceAmplitude: 0,
     glowIntensity: 35,
@@ -9203,19 +9248,22 @@ const defaultLyricsSettings = {
 };
 
 function getLyricsSettings() {
+    const fallbackDefaults = (typeof defaultLyricsSettings !== 'undefined' && defaultLyricsSettings)
+        ? defaultLyricsSettings
+        : { lineBounce: false, bounceAmplitude: 0, glowIntensity: 35, fillSmoothness: 20 };
     try {
         const saved = localStorage.getItem('axiotune_lyrics_settings');
-        if (!saved) return { ...defaultLyricsSettings };
+        if (!saved) return { ...fallbackDefaults };
         const parsed = JSON.parse(saved);
         // Automatically migrate old legacy defaults (100, 100, 8) to new calibrated defaults (0, 35, 20)
         if (parsed.bounceAmplitude === 100 && parsed.glowIntensity === 100 && parsed.fillSmoothness === 8) {
-            const upgraded = { ...defaultLyricsSettings };
+            const upgraded = { ...fallbackDefaults };
             saveLyricsSettings(upgraded);
             return upgraded;
         }
-        return { ...defaultLyricsSettings, ...parsed };
+        return { ...fallbackDefaults, ...parsed };
     } catch(e) {
-        return { ...defaultLyricsSettings };
+        return { ...fallbackDefaults };
     }
 }
 
@@ -9236,6 +9284,11 @@ function applyLyricsAnimationSettings(settings) {
     const bounceY = bounceAmp > 0 ? `-${(2 * bounceRatio).toFixed(1)}px` : '0px';
     root.style.setProperty('--lrc-bounce-scale', bounceScale);
     root.style.setProperty('--lrc-bounce-y', bounceY);
+
+    const transitionMode = (typeof appSettings !== 'undefined' && appSettings?.lyricsTransition) || root.dataset.lyricsTransition || 'cascade';
+    const transitionBaseScale = transitionMode === 'spring' ? 1.03 : transitionMode === 'slide' ? 1.015 : transitionMode === 'cinematic' ? 1.03 : 1;
+    const effectiveActiveScale = bounceAmp > 0 ? Math.max(1 + 0.045 * bounceRatio, transitionBaseScale) : transitionBaseScale;
+    root.style.setProperty('--axio-lrc-transition-scale', effectiveActiveScale.toFixed(3));
 
     // Bridge Bounce to @braccato/core: ALWAYS preserve Unison's natural word/letter wave at rest,
     // and layer extra line scale + word bounce when Bounce Amplitude > 0.

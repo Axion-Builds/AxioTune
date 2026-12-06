@@ -10,7 +10,7 @@
             --accent3-rgb: 75, 159, 255;
             --glass-blur: 30px;
             --glass-bg: rgba(255,255,255,0.08);
-            --lyrics-font-size: clamp(1.2rem, 2.5vw, 2.2rem);
+            --lyrics-font-size: clamp(1.5rem, 2.85vw, 2.65rem);
             --lyrics-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
             --bg-brightness: 0.5;
         }
@@ -8688,6 +8688,51 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     }
 }
 
+/* Line Transition Animation Styles (Mobile & Fallback Renderer) */
+@keyframes axioLrcSpringIn {
+    0% { opacity: 0.45; transform: translateY(10px) scale(0.93); filter: blur(1.5px); }
+    65% { opacity: 1; transform: translateY(-2px) scale(1.035); filter: blur(0px); }
+    100% { opacity: 1; transform: translateY(0) scale(1.02); filter: blur(0px); }
+}
+@keyframes axioLrcSlideIn {
+    0% { opacity: 0.4; transform: translateX(20px) scale(0.96); filter: blur(1.2px); }
+    100% { opacity: 1; transform: translateX(0) scale(1.015); filter: blur(0px); }
+}
+@keyframes axioLrcCinematicIn {
+    0% { opacity: 0.3; transform: translateY(8px) scale(0.91); filter: blur(3.2px); }
+    100% { opacity: 1; transform: translateY(0) scale(1.025); filter: blur(0px); }
+}
+
+:root[data-lyrics-transition="spring"] .lyric-line {
+    transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.44s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.36s ease !important;
+}
+:root[data-lyrics-transition="spring"] .lyric-line.active-line {
+    animation: axioLrcSpringIn 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+:root[data-lyrics-transition="slide"] .lyric-line {
+    transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.44s cubic-bezier(0.16, 1, 0.3, 1), filter 0.42s ease !important;
+}
+:root[data-lyrics-transition="slide"] .lyric-line.active-line {
+    animation: axioLrcSlideIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+:root[data-lyrics-transition="cinematic"] .lyric-line {
+    opacity: 0.28 !important;
+    filter: blur(3.4px) !important;
+    transform: scale(0.94) !important;
+    transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), filter 0.68s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+:root[data-lyrics-transition="cinematic"] .lyric-line.active-line {
+    animation: axioLrcCinematicIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root[data-lyrics-transition] .lyric-line.active-line {
+        animation: none !important;
+    }
+}
+
 
 .q-hero-card { position: relative; width: 100%; height: 200px; border-radius: 12px; overflow: hidden; margin-bottom: 24px; display: flex; align-items: flex-end; box-shadow: 0 10px 30px rgba(0,0,0,0.3); flex-shrink: 0; cursor: pointer; }
 .q-hero-img-wrap { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
@@ -13598,6 +13643,20 @@ body.white-poster-scrim #player-screen::before {
     }
     #player-screen.mobile-queue-active #player-cast-btn {
         display: none !important;
+    }
+    :root[data-lyrics-transition="spring"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
+        animation: axioLrcSpringIn 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+    }
+    :root[data-lyrics-transition="slide"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
+        animation: axioLrcSlideIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+    }
+    :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line {
+        opacity: 0.24 !important;
+        filter: blur(2.6px) !important;
+        transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), filter 0.6s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
+        animation: axioLrcCinematicIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
     }
 }
 
