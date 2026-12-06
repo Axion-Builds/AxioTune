@@ -1043,8 +1043,8 @@
         }
 
         #cover-wrapper {
-            position: relative; margin-bottom: 24px; display: flex; justify-content: center;
-            align-items: center; width: clamp(230px, 60%, 450px); aspect-ratio: 1;
+            position: relative; margin-bottom: 22px; display: flex; justify-content: center;
+            align-items: center; width: clamp(244px, min(63.5%, 48vh), 476px); aspect-ratio: 1;
             box-shadow: none !important;
         }
 
@@ -1088,9 +1088,32 @@
             position: relative; z-index: 2; transition: opacity 0.5s ease;
         }
 
+        /* Live animated album artwork (<video>) inside poster container */
+        #cover-art-container .live-poster-video {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: inherit;
+            z-index: 4;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+            background: transparent;
+        }
+        #cover-art-container .live-poster-video.is-ready {
+            opacity: 1;
+        }
+        body.performance-mode #cover-art-container .live-poster-video,
+        body.disable-animations #cover-art-container .live-poster-video,
+        body.live-posters-disabled #cover-art-container .live-poster-video {
+            display: none !important;
+        }
+
         /* Player Controls Under Cover (Apple Music Layout) */
         #player-controls {
-            width: clamp(250px, 62%, 455px);
+            width: clamp(256px, min(64%, 48vh), 478px);
             display: flex;
             flex-direction: column;
             margin-top: 8px;
@@ -13161,7 +13184,8 @@ body.white-poster-scrim #player-screen::before {
         mask-image: linear-gradient(to bottom, #000000 0%, #000000 68%, transparent 100%) !important;
     }
     #cover-art,
-    #default-cover-icon {
+    #default-cover-icon,
+    #live-poster-video {
         width: 100% !important;
         height: 100% !important;
         object-fit: cover !important;

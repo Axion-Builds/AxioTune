@@ -2794,6 +2794,11 @@ function onPlayerStateChange(event) {
                     saveSettings(appSettings);
                     applySettings(appSettings);
                     syncSettingsUI(appSettings);
+                    localStorage.setItem('axio_live_posters', 'true');
+                    document.body.classList.remove('live-posters-disabled');
+                    const lpToggle = document.getElementById('live-poster-toggle');
+                    if (lpToggle) lpToggle.checked = true;
+                    window.AxioLivePoster?.syncPlaybackState?.();
                     alert('Settings reset to defaults!');
                 }
             });
@@ -9523,9 +9528,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.target.checked) {
                 document.body.classList.add('performance-mode');
                 window.AxioShaderEngine?.stop?.();
+                window.AxioLivePoster?.syncPlaybackState?.();
             } else {
                 document.body.classList.remove('performance-mode');
                 window.AxioShaderEngine?.start?.();
+                window.AxioLivePoster?.syncPlaybackState?.();
             }
         });
     }
@@ -9547,9 +9554,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!e.target.checked) {
                 document.body.classList.add('disable-animations');
                 window.AxioShaderEngine?.stop?.();
+                window.AxioLivePoster?.syncPlaybackState?.();
             } else {
                 document.body.classList.remove('disable-animations');
                 window.AxioShaderEngine?.start?.();
+                window.AxioLivePoster?.syncPlaybackState?.();
             }
         });
     }
@@ -10798,3 +10807,208 @@ document.addEventListener('keydown', function (e) {
     }
   }
 });
+
+// ===== AxioTune - Live Album Posters (Apple Music editorialVideo) =====
+window.AxioLivePoster = (function () {
+  const clientCache = new Map();
+  let reqSeq = 0;
+  let activeKey = '';
+  let activeMp4Url = '';
+  let loadTimer = null;
+
+  function isEnabled() {
+    if (localStorage.getItem('axio_live_posters') === 'false') return false;
+    if (document.body.classList.contains('performance-mode')) return false;
+    if (document.body.classList.contains('disable-animations')) return false;
+    return true;
+  }
+
+  function isPlayerVisible() {
+    const ps = document.getElementById('player-screen');
+    return !!(ps && !ps.classList.contains('hidden-screen') && !document.hidden);
+  }
+
+  function getVideoEl() {
+    return document.getElementById('live-poster-video');
+  }
+
+  function clearVideo() {
+    const video = getVideoEl();
+    activeMp4Url = '';
+    if (!video) return;
+    video.classList.remove('is-ready');
+    try { video.pause(); } catch (e) {}
+    if (video.getAttribute('src')) {
+      video.removeAttribute('src');
+      try { video.load(); } catch (e) {}
+    }
+  }
+
+  function attachVideo(mp4Url, token) {
+    const video = getVideoEl();
+    if (!video || !mp4Url || token !== reqSeq || !isEnabled()) return;
+    if (activeMp4Url === mp4Url && video.getAttribute('src') === mp4Url) {
+      if (isPlayerVisible() && video.paused) {
+        video.play().catch(() => {});
+      }
+      return;
+    }
+
+    activeMp4Url = mp4Url;
+    video.classList.remove('is-ready');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.crossOrigin = 'anonymous';
+    video.src = mp4Url;
+
+    const reveal = () => {
+      if (token !== reqSeq || video.getAttribute('src') !== mp4Url) return;
+      if (video.videoWidth > 0 && isEnabled()) {
+        video.classList.add('is-ready');
+      }
+    };
+
+    video.onloadeddata = reveal;
+    video.onplaying = reveal;
+    video.onerror = () => {
+      if (token === reqSeq) clearVideo();
+    };
+
+    try { video.load(); } catch (e) {}
+    if (isPlayerVisible()) {
+      video.play().catch(() => {});
+    }
+  }
+
+  async function resolveAndPlay(title, artist) {
+    const cleanTitle = (title || '').trim();
+    const cleanArtist = (artist || '').trim();
+    if (!cleanTitle || cleanTitle === 'AxioTune' || cleanArtist === 'Ready to stream') {
+      clearVideo();
+      return;
+    }
+
+    const key = `${cleanTitle.toLowerCase()}||${cleanArtist.toLowerCase()}`;
+    if (key === activeKey && activeMp4Url) {
+      syncPlaybackState();
+      return;
+    }
+
+    activeKey = key;
+    const token = ++reqSeq;
+    clearVideo();
+
+    if (!isEnabled()) return;
+
+    let data = clientCache.get(key);
+    if (!data) {
+      try {
+        const params = new URLSearchParams({ title: cleanTitle, artist: cleanArtist });
+        const resp = await fetch(`/api/live-poster?${params.toString()}`);
+        if (!resp.ok) return;
+        data = await resp.json();
+        clientCache.set(key, data);
+      } catch (e) {
+        return;
+      }
+    }
+
+    if (token !== reqSeq || !isEnabled()) return;
+    if (data && data.found && data.mp4_url) {
+      attachVideo(data.mp4_url, token);
+    }
+  }
+
+  function scheduleFromDom() {
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => {
+      const title = document.getElementById('track-title')?.textContent || '';
+      const artist = document.getElementById('track-artist')?.textContent || '';
+      resolveAndPlay(title, artist);
+    }, 90);
+  }
+
+  function syncPlaybackState() {
+    const enabled = isEnabled();
+    document.body.classList.toggle('live-posters-disabled', localStorage.getItem('axio_live_posters') === 'false');
+    const video = getVideoEl();
+    if (!enabled) {
+      if (video) {
+        video.classList.remove('is-ready');
+        try { video.pause(); } catch (e) {}
+      }
+      return;
+    }
+
+    if (!activeMp4Url && activeKey) {
+      scheduleFromDom();
+      return;
+    }
+
+    if (!video || !activeMp4Url) return;
+    if (isPlayerVisible()) {
+      if (!video.getAttribute('src')) {
+        attachVideo(activeMp4Url, reqSeq);
+      } else {
+        if (video.videoWidth > 0) video.classList.add('is-ready');
+        if (video.paused) video.play().catch(() => {});
+      }
+    } else if (!video.paused) {
+      try { video.pause(); } catch (e) {}
+    }
+  }
+
+  function init() {
+    const toggle = document.getElementById('live-poster-toggle');
+    const saved = localStorage.getItem('axio_live_posters');
+    const on = saved === null ? true : saved === 'true';
+    if (toggle) {
+      toggle.checked = on;
+      toggle.addEventListener('change', (e) => {
+        localStorage.setItem('axio_live_posters', String(e.target.checked));
+        document.body.classList.toggle('live-posters-disabled', !e.target.checked);
+        if (e.target.checked) {
+          activeKey = '';
+          scheduleFromDom();
+        } else {
+          syncPlaybackState();
+        }
+      });
+    }
+    document.body.classList.toggle('live-posters-disabled', !on);
+
+    const titleEl = document.getElementById('track-title');
+    if (titleEl) {
+      new MutationObserver(() => {
+        const nextTitle = (titleEl.textContent || '').trim();
+        const nextArtist = (document.getElementById('track-artist')?.textContent || '').trim();
+        const nextKey = `${nextTitle.toLowerCase()}||${nextArtist.toLowerCase()}`;
+        if (nextKey !== activeKey) clearVideo();
+        scheduleFromDom();
+      }).observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
+
+    const playerEl = document.getElementById('player-screen');
+    if (playerEl) {
+      new MutationObserver(() => syncPlaybackState()).observe(playerEl, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
+    }
+
+    document.addEventListener('visibilitychange', syncPlaybackState);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  return {
+    loadForTrack: resolveAndPlay,
+    clear: clearVideo,
+    syncPlaybackState
+  };
+})();

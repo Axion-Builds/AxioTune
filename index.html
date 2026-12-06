@@ -55,7 +55,7 @@
     <!-- Load YouTube IFrame API asynchronously without blocking HTML parsing -->
     <script src="https://www.youtube.com/iframe_api" async></script>
     
-    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=358">
+    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=359">
     <link rel="stylesheet" href="desktop_stacks.css?v=4" media="(min-width: 769px)">
     <link rel="stylesheet" href="braccato_unison.css?v=1">
     <link rel="manifest" href="manifest.json">
@@ -210,7 +210,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="mobile_polish.css?v=8" media="(max-width: 768px)">
+    <link rel="stylesheet" href="mobile_polish.css?v=9" media="(max-width: 768px)">
 </head>
 <body class="">
     <!-- Desktop Liquid Glass Opening Reveal (> 768px only) -->
@@ -2282,6 +2282,7 @@
                 <div id="cover-art-container">
                     <img src="default_cover.jpg?v=3" id="default-cover-icon" alt="Default Cover" style="width: 100%; height: 100%; object-fit: cover; position: absolute; z-index: 1;">
                     <img id="cover-art" src="" alt="Album Cover" onerror="this.onerror=null; this.src='default_cover.jpg?v=3';">
+                    <video id="live-poster-video" class="live-poster-video" muted loop playsinline autoplay crossorigin="anonymous" preload="auto" aria-hidden="true"></video>
                 </div>
                 <!-- BitChord Hi-Fi Audio Specs Tag -->
                 <div id="mobile-audio-specs-tag" class="mobile-audio-specs">AAC • 44.1 kHz • 320 kbps • Stereo</div>
@@ -3355,6 +3356,16 @@
                                 <span class="toggle-track"></span>
                             </label>
                         </div>
+                        <div class="settings-row">
+                            <div class="settings-row-left">
+                                <div class="settings-row-label">Live Album Posters</div>
+                                <div class="settings-row-desc">Play animated Apple Music motion artwork when available</div>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="live-poster-toggle" checked>
+                                <span class="toggle-track"></span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 
@@ -3786,7 +3797,7 @@
     </nav>
 
     <script src="braccato_unison_bundle.js?v=8"></script>
-    <script src="app_v3.js?v=346"></script>
+    <script src="app_v3.js?v=347"></script>
     <script src="desktop_stacks.js?v=5" defer></script>
     <script src="mobile_stacks.js?v=10" defer></script>
     <script>

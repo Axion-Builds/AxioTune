@@ -319,10 +319,10 @@
     html body #player-screen:not(.mobile-lyrics-active):not(.mobile-queue-active) #cover-art-container {
         order: 1 !important;
         width: 100% !important;
-        max-width: 290px !important;
+        max-width: 304px !important;
         height: auto !important;
         aspect-ratio: 1 / 1 !important;
-        max-height: 38vh !important;
+        max-height: 39.5vh !important;
         margin: 18px auto 6px auto !important;
         border-radius: 20px !important;
         overflow: hidden !important;
@@ -334,7 +334,8 @@
     }
 
     html body #player-screen:not(.mobile-lyrics-active):not(.mobile-queue-active) #cover-art,
-    html body #player-screen:not(.mobile-lyrics-active):not(.mobile-queue-active) #default-cover-icon {
+    html body #player-screen:not(.mobile-lyrics-active):not(.mobile-queue-active) #default-cover-icon,
+    html body #player-screen:not(.mobile-lyrics-active):not(.mobile-queue-active) #live-poster-video {
         width: 100% !important;
         height: 100% !important;
         object-fit: cover !important;

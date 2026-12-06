@@ -3951,6 +3951,255 @@ def update_focus_milestone(payload: MilestoneUpdate):
     conn.close()
     return {"status": "ok", "milestone": payload.dict()}
 
+
+_AM_TOKEN_LOCK = asyncio.Lock()
+_AM_TOKEN_STATE: Dict[str, Any] = {"token": None, "fetched_at": 0.0}
+_AM_TOKEN_TTL = 21600
+_LIVE_POSTER_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_LIVE_POSTER_MAX_CACHE = 400
+_LIVE_POSTER_HIT_TTL = 21600
+_LIVE_POSTER_MISS_TTL = 1800
+_AM_HEADERS_BASE = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Origin": "https://music.apple.com",
+    "Referer": "https://music.apple.com/",
+}
+
+
+def _clean_live_poster_text(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"[\(\[][^)\]]*(official|video|audio|lyrics|lyric|Visualizer|HD|4K|feat\.?|ft\.?|explicit|remaster)[^)\]]*[\)\]]", " ", text, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*[-–|]\s*Topic\b", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:feat\.?|ft\.?)\s+.*$", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def _norm_tokens(text: str) -> set:
+    return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def _match_am_candidate(attr: Dict[str, Any], clean_title: str, clean_artist: str) -> float:
+    am_name = (attr.get("name") or "").lower()
+    am_artist = (attr.get("artistName") or "").lower()
+    t_tokens = _norm_tokens(clean_title)
+    n_tokens = _norm_tokens(am_name)
+    if not t_tokens or not n_tokens:
+        return 0.0
+    title_overlap = len(t_tokens & n_tokens) / max(len(t_tokens), 1)
+    if title_overlap < 0.4:
+        return 0.0
+    a_tokens = _norm_tokens(clean_artist)
+    aa_tokens = _norm_tokens(am_artist)
+    if a_tokens and aa_tokens:
+        artist_overlap = len(a_tokens & aa_tokens) / max(min(len(a_tokens), len(aa_tokens)), 1)
+        if artist_overlap == 0 and not (t_tokens & aa_tokens):
+            return 0.0
+        return title_overlap * 0.65 + artist_overlap * 0.35
+    return title_overlap * 0.65
+
+
+async def _get_apple_music_web_token(force_refresh: bool = False) -> Optional[str]:
+    now = time.time()
+    cached = _AM_TOKEN_STATE.get("token")
+    if not force_refresh and cached and (now - _AM_TOKEN_STATE.get("fetched_at", 0.0)) < _AM_TOKEN_TTL:
+        return cached
+    async with _AM_TOKEN_LOCK:
+        now = time.time()
+        cached = _AM_TOKEN_STATE.get("token")
+        if not force_refresh and cached and (now - _AM_TOKEN_STATE.get("fetched_at", 0.0)) < _AM_TOKEN_TTL:
+            return cached
+        try:
+            page_resp = await _COVER_CLIENT.get("https://music.apple.com/us/new", headers=_AM_HEADERS_BASE, timeout=8.0, follow_redirects=True)
+            if page_resp.status_code != 200:
+                return None
+            js_match = re.search(r'/assets/index[^"\']+\.js', page_resp.text)
+            if not js_match:
+                return None
+            js_resp = await _COVER_CLIENT.get(f"https://music.apple.com{js_match.group(0)}", headers=_AM_HEADERS_BASE, timeout=12.0, follow_redirects=True)
+            if js_resp.status_code != 200:
+                return None
+            jwt_match = re.search(r'eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+', js_resp.text)
+            if not jwt_match:
+                return None
+            token = jwt_match.group(0)
+            _AM_TOKEN_STATE["token"] = token
+            _AM_TOKEN_STATE["fetched_at"] = time.time()
+            return token
+        except Exception:
+            return None
+
+
+def _extract_editorial_square(ev: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    if not isinstance(ev, dict):
+        return None
+    for key in ("motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall", "motionTallVideo3x4"):
+        entry = ev.get(key)
+        if isinstance(entry, dict) and entry.get("video"):
+            preview_url = ""
+            pf = entry.get("previewFrame")
+            if isinstance(pf, dict) and pf.get("url"):
+                preview_url = pf["url"].replace("{w}", "768").replace("{h}", "768")
+            return {"m3u8_url": entry["video"], "preview_url": preview_url, "variant": key}
+    return None
+
+
+async def _resolve_mp4_from_m3u8(m3u8_url: str) -> Optional[str]:
+    try:
+        master_resp = await _COVER_CLIENT.get(m3u8_url, headers={"User-Agent": _AM_HEADERS_BASE["User-Agent"]}, timeout=6.0, follow_redirects=True)
+        if master_resp.status_code != 200:
+            return None
+        lines = [line.strip() for line in master_resp.text.splitlines() if line.strip()]
+        avc_variants: List[tuple] = []
+        for idx, line in enumerate(lines):
+            if line.startswith("#EXT-X-STREAM-INF:") and "avc1" in line.lower() and idx + 1 < len(lines):
+                next_line = lines[idx + 1]
+                if next_line.startswith("#"):
+                    continue
+                res_m = re.search(r"RESOLUTION=(\d+)x(\d+)", line)
+                res_px = int(res_m.group(1)) if res_m else 486
+                bw_m = re.search(r"BANDWIDTH=(\d+)", line)
+                bw = int(bw_m.group(1)) if bw_m else 0
+                sub_url = urllib.parse.urljoin(m3u8_url, next_line)
+                # Prefer crisp 486-768px H.264 stream (fast startup on mobile/desktop without 4MB stall)
+                res_penalty = abs(res_px - 512) * 10 if res_px >= 480 else (10000 + (480 - res_px) * 10)
+                score = res_penalty - (min(bw, 2_500_000) / 1_000_000.0)
+                avc_variants.append((score, sub_url))
+        if not avc_variants:
+            return None
+        avc_variants.sort(key=lambda x: x[0])
+        chosen_sub = avc_variants[0][1]
+        sub_resp = await _COVER_CLIENT.get(chosen_sub, headers={"User-Agent": _AM_HEADERS_BASE["User-Agent"]}, timeout=6.0, follow_redirects=True)
+        if sub_resp.status_code != 200:
+            return None
+        sub_lines = [line.strip() for line in sub_resp.text.splitlines() if line.strip()]
+        map_uri = None
+        first_media_uri = None
+        for line in sub_lines:
+            if line.startswith("#EXT-X-MAP:"):
+                uri_m = re.search(r'URI="([^"]+)"', line)
+                if uri_m:
+                    map_uri = uri_m.group(1)
+            elif not line.startswith("#") and first_media_uri is None:
+                first_media_uri = line
+        if map_uri and map_uri.lower().endswith(".mp4"):
+            if not first_media_uri or first_media_uri == map_uri:
+                return urllib.parse.urljoin(chosen_sub, map_uri)
+        return None
+    except Exception:
+        return None
+
+
+async def _am_catalog_get(path: str, params: Dict[str, str], token: str) -> Optional[Dict[str, Any]]:
+    headers = {**_AM_HEADERS_BASE, "Authorization": f"Bearer {token}"}
+    resp = await _COVER_CLIENT.get(f"https://amp-api.music.apple.com{path}", params=params, headers=headers, timeout=6.0, follow_redirects=True)
+    if resp.status_code in (401, 403):
+        fresh = await _get_apple_music_web_token(force_refresh=True)
+        if fresh:
+            headers["Authorization"] = f"Bearer {fresh}"
+            resp = await _COVER_CLIENT.get(f"https://amp-api.music.apple.com{path}", params=params, headers=headers, timeout=6.0, follow_redirects=True)
+    if resp.status_code != 200:
+        return None
+    return resp.json()
+
+
+async def _find_live_poster_payload(clean_title: str, clean_artist: str, clean_album: str) -> Dict[str, Any]:
+    token = await _get_apple_music_web_token()
+    if not token:
+        return {"found": False}
+    query_parts = [p for p in (clean_title, clean_artist) if p]
+    if not query_parts:
+        return {"found": False}
+    term = " ".join(query_parts)
+
+    for storefront in ("in", "us"):
+        data = await _am_catalog_get(
+            f"/v1/catalog/{storefront}/search",
+            {"term": term, "types": "songs", "limit": "5", "include": "albums", "extend": "editorialVideo"},
+            token,
+        )
+        songs = (((data or {}).get("results") or {}).get("songs") or {}).get("data") or []
+        scored: List[tuple] = []
+        for song in songs:
+            attr = song.get("attributes") or {}
+            sc = _match_am_candidate(attr, clean_title, clean_artist)
+            if sc > 0:
+                if clean_album and _norm_tokens(clean_album) & _norm_tokens(attr.get("albumName") or ""):
+                    sc += 0.15
+                scored.append((sc, song))
+        scored.sort(key=lambda x: x[0], reverse=True)
+
+        checked_albums = set()
+        for _, song in scored[:2]:
+            attr = song.get("attributes") or {}
+            ev = attr.get("editorialVideo")
+            alb_id = None
+            albs = ((song.get("relationships") or {}).get("albums") or {}).get("data") or []
+            if albs:
+                alb_id = albs[0].get("id")
+                ev = ev or (albs[0].get("attributes") or {}).get("editorialVideo")
+            if not alb_id and attr.get("url"):
+                um = re.search(r"/album/[^/]+/(\d+)", attr["url"])
+                if um:
+                    alb_id = um.group(1)
+
+            motion = _extract_editorial_square(ev)
+            if not motion and alb_id and alb_id not in checked_albums:
+                checked_albums.add(alb_id)
+                alb_data = await _am_catalog_get(
+                    f"/v1/catalog/{storefront}/albums/{alb_id}",
+                    {"extend": "editorialVideo"},
+                    token,
+                )
+                alb_attr = ((alb_data or {}).get("data") or [{}])[0].get("attributes") or {}
+                motion = _extract_editorial_square(alb_attr.get("editorialVideo"))
+
+            if motion:
+                mp4_url = await _resolve_mp4_from_m3u8(motion["m3u8_url"])
+                if mp4_url or motion.get("m3u8_url"):
+                    return {
+                        "found": True,
+                        "mp4_url": mp4_url,
+                        "m3u8_url": motion["m3u8_url"],
+                        "preview_url": motion.get("preview_url", ""),
+                        "variant": motion.get("variant", "motionDetailSquare"),
+                        "album_name": attr.get("albumName", ""),
+                        "artist_name": attr.get("artistName", ""),
+                    }
+    return {"found": False}
+
+
+def _store_live_poster_cache(cache_key: str, payload: Dict[str, Any]) -> None:
+    _LIVE_POSTER_CACHE[cache_key] = {"time": time.time(), "data": payload}
+    _LIVE_POSTER_CACHE.move_to_end(cache_key)
+    while len(_LIVE_POSTER_CACHE) > _LIVE_POSTER_MAX_CACHE:
+        _LIVE_POSTER_CACHE.popitem(last=False)
+
+
+@app.get("/api/live-poster")
+async def get_live_poster(title: str = "", artist: str = "", album: str = ""):
+    """Resolve Apple Music animated album poster (editorialVideo) MP4/HLS stream for the active track."""
+    clean_title = _clean_live_poster_text(title)[:140]
+    clean_artist = _clean_live_poster_text(artist)[:120]
+    clean_album = _clean_live_poster_text(album)[:140]
+    if not clean_title:
+        return {"found": False}
+
+    cache_key = f"{clean_title.lower()}||{clean_artist.lower()}||{clean_album.lower()}"
+    now = time.time()
+    cached = _LIVE_POSTER_CACHE.get(cache_key)
+    if cached:
+        ttl = _LIVE_POSTER_HIT_TTL if cached["data"].get("found") else _LIVE_POSTER_MISS_TTL
+        if (now - cached["time"]) < ttl:
+            _LIVE_POSTER_CACHE.move_to_end(cache_key)
+            return cached["data"]
+
+    payload = await _find_live_poster_payload(clean_title, clean_artist, clean_album)
+    _store_live_poster_cache(cache_key, payload)
+    return payload
+
+
 @app.get("/api/ip")
 def get_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -3997,6 +4246,7 @@ async def start_memory_manager():
             except Exception:
                 pass
     asyncio.create_task(periodic_cleanup())
+    asyncio.create_task(_get_apple_music_web_token())
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
