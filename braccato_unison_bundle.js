@@ -196,8 +196,8 @@ blyrics-letter-wave = true;
 	--blyrics-font-family: var(--lyrics-font-family, Satoshi, "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif);
 	--blyrics-font-size: var(--lyrics-font-size, clamp(1.95rem, 2.35vw, 2.65rem));
 	--blyrics-font-weight: 600;
-	--blyrics-line-height: 1.32;
-	--blyrics-padding: 0.75rem;
+	--blyrics-line-height: 1.38;
+	--blyrics-padding: 1rem;
 	--blyrics-scale: 0.96;
 	--blyrics-active-scale: var(--axio-lrc-active-scale, 1);
 	--blyrics-hover-scale: 1.01;
@@ -217,9 +217,9 @@ blyrics-letter-wave = true;
 	--blyrics-highlight-swipe-start-to: var(--axio-lrc-swipe-start-to, 1.4);
 	--blyrics-highlight-swipe-end-to: var(--axio-lrc-swipe-end-to, 1.55);
 	--blyrics-translated-font-size: max(1rem, calc(var(--blyrics-font-size) * 0.56));
-	--blyrics-padding-bottom: 42vh;
-	padding-top: 34vh !important;
-	padding-inline: 8px 20px;
+	--blyrics-padding-bottom: 40vh;
+	padding-top: 32vh !important;
+	padding-inline: 16px 32px;
 }
 
 .blyrics-container .blyrics--romanized {
@@ -231,7 +231,7 @@ blyrics-letter-wave = true;
 }
 
 .blyrics-container > div {
-	padding: 6px 0 !important;
+	padding: 15px 0 !important;
 	transform-origin: left center;
 	transition:
 		filter calc(var(--blyrics-duration) / 3) 0.4s,

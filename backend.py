@@ -1909,6 +1909,53 @@ def parse_synced_lrc(lrc_text: str):
 
 # --- 8 LYRICS PROVIDERS (lrc.red, Musixmatch, LyricsPlus, BetterLyrics, PaxSenix, SimpMusic, KuGou, LRCLIB) ---
 
+def _norm_track_str(s: str) -> str:
+    if not s:
+        return ""
+    s = s.lower()
+    s = re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', s)
+    s = re.sub(r'\b(feat|ft|featuring)\.?\b.*', '', s)
+    s = re.sub(r'[^\w\s]', ' ', s, flags=re.UNICODE)
+    s = s.replace('_', ' ')
+    return re.sub(r'\s+', ' ', s).strip()
+
+def _is_track_match(expected_title: str, expected_artist: str, cand_title: str, cand_artist: str = "") -> bool:
+    """Rejects unrelated fuzzy search hits (e.g., matching only artist name to another song)."""
+    from difflib import SequenceMatcher
+    exp_t = _norm_track_str(expected_title)
+    cnd_t = _norm_track_str(cand_title)
+    if not exp_t or not cnd_t:
+        return False
+
+    ratio = SequenceMatcher(None, exp_t, cnd_t).ratio()
+    exp_words = set(exp_t.split())
+    cnd_words = set(cnd_t.split())
+    overlap = len(exp_words & cnd_words) / max(len(exp_words), len(cnd_words)) if (exp_words and cnd_words) else 0.0
+    contained = (exp_t in cnd_t or cnd_t in exp_t) and (len(min(exp_t, cnd_t, key=len)) >= max(3, int(len(max(exp_t, cnd_t, key=len)) * 0.55)))
+
+    if not (exp_t == cnd_t or contained or overlap >= 0.6 or ratio >= 0.72):
+        return False
+
+    exp_a = _norm_track_str(expected_artist)
+    cnd_a = _norm_track_str(cand_artist)
+    if exp_a:
+        if not cnd_a:
+            return len(exp_t) > 4 and ratio >= 0.9
+        exp_a_latin = bool(re.search(r'[a-z]', exp_a))
+        cnd_a_latin = bool(re.search(r'[a-z]', cnd_a))
+        if exp_a_latin and cnd_a_latin:
+            exp_aw = set(exp_a.split())
+            cnd_aw = set(cnd_a.split())
+            a_ratio = SequenceMatcher(None, exp_a, cnd_a).ratio()
+            artist_ok = (exp_a in cnd_a or cnd_a in exp_a or bool(exp_aw & cnd_aw) or a_ratio >= 0.55)
+            if not artist_ok:
+                return False
+        elif len(exp_t) <= 4:
+            # Short titles (e.g. "11K") require verifiable artist match
+            if not (exp_a in cnd_a or cnd_a in exp_a or bool(set(exp_a.split()) & set(cnd_a.split()))):
+                return False
+    return True
+
 async def fetch_lrcred_lyrics(title: str, artist: str, client: httpx.AsyncClient):
     """lrc.red: Over 29.8M tracks with TTML word-by-word and syllable-synced LRC."""
     queries = [f"{title} {artist}".strip(), title]
@@ -1921,8 +1968,8 @@ async def fetch_lrcred_lyrics(title: str, artist: str, client: httpx.AsyncClient
             if r.status_code == 200:
                 data = r.json()
                 hits = data.get("hits", [])
-                if hits:
-                    hit = hits[0]
+                hit = next((h for h in hits[:5] if _is_track_match(title, artist, h.get("title", ""), h.get("artist", ""))), None)
+                if hit:
                     isrc = hit.get("isrc")
                     artist_name = hit.get("artist") or artist
                     if isrc:
@@ -2236,7 +2283,9 @@ async def fetch_unison_lyrics(videoId: str, title: str, artist: str, client: htt
             if sr.status_code == 200:
                 items = (sr.json() or {}).get("data") or []
                 if isinstance(items, list) and items:
-                    top = items[0]
+                    top = next((it for it in items[:8] if _is_track_match(title, artist, it.get("song", ""), it.get("artist", ""))), None)
+                    if not top:
+                        return None
                     tid = top.get("id")
                     tvid = top.get("videoId")
                     if tid:
@@ -2288,9 +2337,10 @@ async def fetch_kugou_lyrics(title: str, artist: str, client: httpx.AsyncClient)
         if r1.status_code != 200:
             return None
         info = r1.json().get("data", {}).get("info", [])
-        if not info:
+        match_item = next((x for x in info[:5] if _is_track_match(title, artist, x.get("songname", ""), x.get("singername", ""))), None)
+        if not match_item:
             return None
-        hash_val = info[0].get("hash")
+        hash_val = match_item.get("hash")
         if not hash_val:
             return None
 
@@ -2343,6 +2393,8 @@ async def fetch_lrclib_lyrics(title: str, artist: str, client: httpx.AsyncClient
                     has_synced = False
                     has_plain = False
                     for item in data:
+                        if not _is_track_match(title, artist, item.get("trackName", ""), item.get("artistName", "")):
+                            continue
                         synced = item.get("syncedLyrics")
                         plain = item.get("plainLyrics")
                         artist_name = item.get("artistName") or artist
