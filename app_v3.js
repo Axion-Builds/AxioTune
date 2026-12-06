@@ -2384,12 +2384,14 @@ function onPlayerStateChange(event) {
             root.style.setProperty('--font-heading', '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif');
             // Lyrics font size & family & style
             const fontSizeMap = {
-                small: '1.65rem',
-                medium: '2.25rem',
-                large: '2.9rem',
-                xlarge: '3.6rem'
+                small: 'clamp(0.9rem,1.8vw,1.6rem)',
+                medium: 'clamp(1.2rem,2.5vw,2.2rem)',
+                large: 'clamp(1.5rem,3.2vw,2.8rem)',
+                xlarge: 'clamp(1.8rem,4vw,3.5rem)'
             };
-            root.style.setProperty('--lyrics-font-size', fontSizeMap[s.lyricsFontSize] || '2.25rem');
+            const resolvedFontSize = fontSizeMap[s.lyricsFontSize]
+                || (typeof s.lyricsFontSize === 'string' && (s.lyricsFontSize.includes('rem') || s.lyricsFontSize.includes('px')) ? s.lyricsFontSize : fontSizeMap.medium);
+            root.style.setProperty('--lyrics-font-size', resolvedFontSize);
 
             const fontMap = {
                 default: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Helvetica Neue', sans-serif",
@@ -2399,21 +2401,32 @@ function onPlayerStateChange(event) {
                 playfair: "'Playfair Display', serif",
                 cinzel: "'Cinzel', serif",
                 lobster: "'Lobster', cursive",
-                bebas: "'Bebas Neue', cursive"
+                bebas: "'Bebas Neue', cursive",
+                "'Courier New', monospace": "'Courier New', monospace"
             };
-            root.style.setProperty('--lyrics-font-family', fontMap[s.lyricsFont] || fontMap.default);
+            const resolvedFont = fontMap[s.lyricsFont]
+                || (typeof s.lyricsFont === 'string' && s.lyricsFont.trim() && s.lyricsFont !== 'default' ? s.lyricsFont : fontMap.default);
+            root.style.setProperty('--lyrics-font-family', resolvedFont);
 
-            // Lyrics active style
+            // Lyrics active style (supports both mobile .lyric-line and desktop Braccato .blyrics--active)
             const styleTag = document.getElementById('dynamic-lyric-style') || (() => {
                 const t = document.createElement('style'); t.id = 'dynamic-lyric-style';
                 document.head.appendChild(t); return t;
             })();
             if (s.lyricsStyle === 'glow') {
-                styleTag.textContent = '.lyric-line.active-line { text-shadow: 0 0 14px rgba(255, 255, 255, 0.28); }';
+                styleTag.textContent =
+                    '.lyric-line.active-line { text-shadow: 0 0 14px rgba(255, 255, 255, 0.28); }\n' +
+                    '#braccato-desktop-lyrics .blyrics--active .blyrics-line-main { text-shadow: 0 0 18px rgba(255, 255, 255, 0.42); }';
             } else if (s.lyricsStyle === 'underline') {
-                styleTag.textContent = '.lyric-line.active-line { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.7); }';
+                styleTag.textContent =
+                    '.lyric-line.active-line { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.7); }\n' +
+                    '#braccato-desktop-lyrics .blyrics--active .blyrics-line-main { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.75); text-underline-offset: 6px; }';
             } else {
-                styleTag.textContent = '';
+                styleTag.textContent =
+                    '#braccato-desktop-lyrics .blyrics--active { --blyrics-font-weight: 700; }';
+            }
+            if (window.AxioBraccato?.reapplyTheme) {
+                window.AxioBraccato.reapplyTheme();
             }
             // Playback speed
             audioPlayer.playbackRate = s.playbackSpeed / 100;
@@ -2465,12 +2478,22 @@ function onPlayerStateChange(event) {
             if (apt) apt.checked = s.autoplay;
             const nv = document.getElementById('normalize-toggle');
             if (nv) nv.checked = s.normalizeVolume;
+            const sizeAlias = {
+                small: 'clamp(0.9rem,1.8vw,1.6rem)',
+                medium: 'clamp(1.2rem,2.5vw,2.2rem)',
+                large: 'clamp(1.5rem,3.2vw,2.8rem)',
+                xlarge: 'clamp(1.8rem,4vw,3.5rem)'
+            };
             const lss = document.getElementById('lyrics-size-select');
-            if (lss) lss.value = s.lyricsFontSize;
+            if (lss) lss.value = sizeAlias[s.lyricsFontSize] || s.lyricsFontSize || sizeAlias.medium;
             const lfs = document.getElementById('lyrics-font-select');
-            if (lfs) lfs.value = s.lyricsFont;
+            if (lfs) lfs.value = s.lyricsFont || 'default';
             const lst = document.getElementById('lyrics-style-select');
-            if (lst) lst.value = s.lyricsStyle;
+            if (lst) lst.value = s.lyricsStyle || 'bold';
+            const ltl = document.getElementById('lyrics-translate-lang-select');
+            if (ltl) ltl.value = localStorage.getItem('axio_lyrics_target_lang') || window._lyricsTargetLang || 'en';
+            const ldp = document.getElementById('lyrics-default-provider-select');
+            if (ldp) ldp.value = localStorage.getItem('axio_lyrics_default_provider') || 'all';
             const mps = document.getElementById('mini-player-style-select');
             if (mps) mps.value = s.miniPlayerStyle;
             const dts = document.getElementById('doubletap-toggle');
@@ -4477,10 +4500,16 @@ function onPlayerStateChange(event) {
 
                 // STEP 1: Try /api/lyrics (backend multi-provider API with exact 8-source fallback chain)
                 try {
-                    const order = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
-                        .filter(k => (window.getLyricsSourcesEnabled ? window.getLyricsSourcesEnabled()[k] !== false : true))
-                        .join(',');
-                    const prioritize = window.getLyricsPrioritizeSyllable ? window.getLyricsPrioritizeSyllable() : true;
+                    const preferredProv = localStorage.getItem('axio_lyrics_default_provider') || 'all';
+                    let orderedList = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
+                        .filter(k => (window.getLyricsSourcesEnabled ? window.getLyricsSourcesEnabled()[k] !== false : true));
+                    if (preferredProv === 'unison' || preferredProv === 'lrclib') {
+                        orderedList = [preferredProv, ...orderedList.filter(k => k !== preferredProv)];
+                    }
+                    const order = orderedList.join(',');
+                    const prioritize = preferredProv === 'lrclib'
+                        ? false
+                        : (window.getLyricsPrioritizeSyllable ? window.getLyricsPrioritizeSyllable() : true);
                     const paxKey = window.getPaxsenixApiKey ? window.getPaxsenixApiKey() : '';
                     const betterKey = window.getBetterlyricsApiKey ? window.getBetterlyricsApiKey() : '';
                     const mxmKey = window.getMusixmatchApiKey ? window.getMusixmatchApiKey() : '';
@@ -4491,6 +4520,19 @@ function onPlayerStateChange(event) {
                         if (ytData.status === 'success') {
                             if (ytData.sources && Array.isArray(ytData.sources)) {
                                 window._availableLyricsSources = ytData.sources;
+                                let chosenSrc = null;
+                                if (preferredProv === 'youtube') {
+                                    chosenSrc = ytData.sources.find(s => s.id === 'ytmusic' || /youtube/i.test(s.provider || ''));
+                                } else if (preferredProv !== 'all') {
+                                    chosenSrc = ytData.sources.find(s => (s.id || '').startsWith(preferredProv));
+                                }
+                                if (chosenSrc && chosenSrc.lines && chosenSrc.lines.length > 0) {
+                                    ytData.lines = chosenSrc.lines;
+                                    ytData.type = chosenSrc.type;
+                                    ytData.source = chosenSrc.name;
+                                    ytData.provider = chosenSrc.provider;
+                                    ytData.provider_badge = chosenSrc.provider_badge || chosenSrc.provider;
+                                }
                                 const actIdx = ytData.sources.findIndex(s => (ytData.source && s.name === ytData.source) || (ytData.provider && s.provider === ytData.provider));
                                 window._currentLyricsSourceIndex = actIdx >= 0 ? actIdx : 0;
                             }
@@ -9179,12 +9221,36 @@ function applyLyricsAnimationSettings(settings) {
     const s = settings || getLyricsSettings();
     const root = document.documentElement;
 
-    // Line Bounce: 0 amplitude or lineBounce=false means strictly static (scale 1.000, translateY 0px)
+    // Line Bounce: 0 amplitude or lineBounce=false means strictly static
     const bounceAmp = s.lineBounce ? (s.bounceAmplitude || 0) : 0;
-    const bounceScale = bounceAmp > 0 ? (1 + (0.06 * (bounceAmp / 100))).toFixed(3) : '1.000';
-    const bounceY = bounceAmp > 0 ? `-${(2 * (bounceAmp / 100)).toFixed(1)}px` : '0px';
+    const bounceRatio = bounceAmp / 100;
+    const bounceScale = bounceAmp > 0 ? (1 + (0.06 * bounceRatio)).toFixed(3) : '1.000';
+    const bounceY = bounceAmp > 0 ? `-${(2 * bounceRatio).toFixed(1)}px` : '0px';
     root.style.setProperty('--lrc-bounce-scale', bounceScale);
     root.style.setProperty('--lrc-bounce-y', bounceY);
+
+    // Bridge Bounce to @braccato/core CSS custom properties
+    if (bounceAmp > 0) {
+        root.style.setProperty('--axio-lrc-animate-scale', '1');
+        root.style.setProperty('--axio-lrc-animate-wobble', '1');
+        root.style.setProperty('--axio-lrc-active-scale', (1 + 0.04 * bounceRatio).toFixed(3));
+        root.style.setProperty('--axio-lrc-wave-peak', `translateY(-${(0.05 * bounceRatio).toFixed(3)}em)`);
+        root.style.setProperty('--axio-lrc-wave-settle', `translateY(-${(0.02 * bounceRatio).toFixed(3)}em)`);
+        root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
+        root.style.setProperty('--axio-lrc-wobble-peak', `translateX(${(0.05 * bounceRatio).toFixed(3)}em) scaleX(${(1 + 0.025 * bounceRatio).toFixed(3)})`);
+        root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
+        root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
+    } else {
+        root.style.setProperty('--axio-lrc-animate-scale', '0');
+        root.style.setProperty('--axio-lrc-animate-wobble', '0');
+        root.style.setProperty('--axio-lrc-active-scale', '1');
+        root.style.setProperty('--axio-lrc-wave-peak', 'translateY(0)');
+        root.style.setProperty('--axio-lrc-wave-settle', 'translateY(0)');
+        root.style.setProperty('--axio-lrc-wobble-from', 'none');
+        root.style.setProperty('--axio-lrc-wobble-peak', 'none');
+        root.style.setProperty('--axio-lrc-wobble-settle', 'none');
+        root.style.setProperty('--axio-lrc-wobble-to', 'none');
+    }
 
     // Glow Intensity (35% calibrated default)
     const glowPct = (s.glowIntensity !== undefined ? s.glowIntensity : 35) / 100;
@@ -9192,10 +9258,20 @@ function applyLyricsAnimationSettings(settings) {
     const glowOpacity = (0.85 * glowPct).toFixed(2);
     root.style.setProperty('--lrc-glow-radius', glowRadius);
     root.style.setProperty('--lrc-glow-opacity', glowOpacity);
+    root.style.setProperty('--axio-lrc-animate-glow', glowPct > 0.01 ? '1' : '0');
+    root.style.setProperty('--axio-lrc-glow-radius', `${(0.8 * glowPct).toFixed(2)}rem`);
+    root.style.setProperty('--axio-lrc-glow-color', glowPct > 0.01
+        ? `color(display-p3 1 1 1 / ${Math.min(1, 0.72 * glowPct).toFixed(3)})`
+        : 'transparent');
 
     // Fill Smoothness (20px full smoothness default)
     const smoothness = s.fillSmoothness !== undefined ? s.fillSmoothness : 20;
     root.style.setProperty('--lrc-fill-smoothness', `${smoothness}px`);
+    const fadeEdge = 0.02 + (Math.min(20, Math.max(0, smoothness)) / 20) * 0.22;
+    const swipeStartTo = 1.0 + fadeEdge * 1.6;
+    const swipeEndTo = swipeStartTo + fadeEdge;
+    root.style.setProperty('--axio-lrc-swipe-start-to', swipeStartTo.toFixed(3));
+    root.style.setProperty('--axio-lrc-swipe-end-to', swipeEndTo.toFixed(3));
 }
 
 document.addEventListener('DOMContentLoaded', () => {

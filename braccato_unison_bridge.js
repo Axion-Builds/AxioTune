@@ -4,7 +4,7 @@
  */
 import Kawarp from "./vendor/kawarp-core/dist/index.js";
 import "./vendor/braccato-core/dist/element.js";
-import { injectRomanization, injectTranslation } from "./vendor/braccato-core/dist/index.js";
+import { injectRomanization, injectTranslation, removeRomanization, removeTranslation } from "./vendor/braccato-core/dist/index.js";
 
 // Expose upstream Kawarp v1.4.0 globally and notify AxioShaderEngine
 window.Kawarp = Kawarp;
@@ -54,17 +54,23 @@ blyrics-letter-wave = true;
 	--blyrics-line-height: 1.32;
 	--blyrics-padding: 0.75rem;
 	--blyrics-scale: 0.96;
-	--blyrics-active-scale: 1;
+	--blyrics-active-scale: var(--axio-lrc-active-scale, 1);
 	--blyrics-hover-scale: 1.01;
-	--blyrics-glow-color: color(display-p3 1 1 1 / 0.0001);
-	--blyrics-word-wobble-transform-from: none;
-	--blyrics-word-wobble-transform-peak: none;
-	--blyrics-word-wobble-transform-settle: none;
-	--blyrics-word-wobble-transform-to: none;
-	--blyrics-letter-wave-transform: translateY(-0.04em);
-	--blyrics-letter-wave-settle: translateY(-0.015em);
+	--blyrics-animate-line-scale: var(--axio-lrc-animate-scale, 1);
+	--blyrics-animate-word-wobble: var(--axio-lrc-animate-wobble, 1);
+	--blyrics-animate-highlight-glow: var(--axio-lrc-animate-glow, 1);
+	--blyrics-glow-color: var(--axio-lrc-glow-color, color(display-p3 1 1 1 / 0.25));
+	--blyrics-highlight-glow-radius-from: var(--axio-lrc-glow-radius, 0.35rem);
+	--blyrics-word-wobble-transform-from: var(--axio-lrc-wobble-from, none);
+	--blyrics-word-wobble-transform-peak: var(--axio-lrc-wobble-peak, none);
+	--blyrics-word-wobble-transform-settle: var(--axio-lrc-wobble-settle, none);
+	--blyrics-word-wobble-transform-to: var(--axio-lrc-wobble-to, none);
+	--blyrics-letter-wave-transform: var(--axio-lrc-wave-peak, translateY(-0.04em));
+	--blyrics-letter-wave-settle: var(--axio-lrc-wave-settle, translateY(-0.015em));
 	--blyrics-letter-wave-duration: 0.75s;
 	--blyrics-letter-wave-emphasis-scale: 1.09;
+	--blyrics-highlight-swipe-start-to: var(--axio-lrc-swipe-start-to, 1.4);
+	--blyrics-highlight-swipe-end-to: var(--axio-lrc-swipe-end-to, 1.55);
 	--blyrics-translated-font-size: max(1rem, calc(var(--blyrics-font-size) * 0.56));
 	--blyrics-padding-bottom: 42vh;
 	padding-top: 34vh !important;
@@ -172,16 +178,19 @@ function decorateElementLines() {
 
     const showRoman = !!window._lyricsRomanizationEnabled;
     const showTrans = !!window._lyricsTranslationEnabled;
+    const targetLang = window._lyricsTargetLang || "en";
 
     renderer.lines.forEach((line, i) => {
         const lyric = currentBraccatoLyrics[i];
         if (!lyric || !line?.lyricElement) return;
+        removeRomanization(line.lyricElement, line);
+        removeTranslation(line.lyricElement);
         if (showRoman && lyric.romanization) {
             injectRomanization(document, line.lyricElement, line, lyric.romanization, lyric.timedRomanization);
         }
         const transText = lyric.translation?.text;
         if (showTrans && transText) {
-            injectTranslation(document, line.lyricElement, transText, lyric.translation?.lang || "en");
+            injectTranslation(document, line.lyricElement, transText, targetLang);
         }
     });
 
@@ -345,6 +354,7 @@ window.AxioBraccato = {
 
         el.tickOptions = { countEveryUserScroll: true, smoothScroll: true };
         el.lyrics = currentBraccatoLyrics;
+        decorateElementLines();
 
         if (typeof getClockFn === "function") {
             const { timeS, playing } = getClockFn();
