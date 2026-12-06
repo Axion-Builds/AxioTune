@@ -4013,7 +4013,7 @@ function onPlayerStateChange(event) {
         };
 
         window.getLyricsSourcesOrder = function() {
-            const defaultOrder = ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'];
+            const defaultOrder = ['lrcred', 'musixmatch', 'lyricsplus', 'betterlyrics', 'unison', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'];
             try {
                 const saved = localStorage.getItem('axio_lyrics_sources_order');
                 if (saved) {
@@ -4260,18 +4260,22 @@ function onPlayerStateChange(event) {
                 const isWordType = src.type === 'word_synced';
                 lyricsData = src.lines.map((l, lineIdx, lineArr) => {
                     const nextLineTime = (lineIdx + 1 < lineArr.length) ? lineArr[lineIdx + 1].time : (l.time + 3.5);
+                    const resolvedEnd = (l.end && l.end > l.time) ? l.end : nextLineTime;
                     const hasWords = isWordType && Array.isArray(l.words) && l.words.length > 0;
                     return {
                         start: l.time,
-                        end: nextLineTime,
+                        end: resolvedEnd,
                         text: l.text || '',
                         translation: l.translation || '',
                         romanization: l.romanization || '',
                         isInstrumental: !!l.isInstrumental,
                         words: hasWords ? l.words.map((w, idx, arr) => {
-                            let nextTime = (idx + 1 < arr.length) ? arr[idx + 1].time : (w.time + 0.48);
-                            if (nextTime <= w.time) nextTime = w.time + 0.3;
-                            return { text: w.word || w.text || '', start: w.time || w.start || 0, end: nextTime, spaceAfter: w.spaceAfter !== false };
+                            const wStart = w.time || w.start || 0;
+                            let nextTime = (w.end && w.end > wStart)
+                                ? w.end
+                                : ((idx + 1 < arr.length) ? arr[idx + 1].time : (wStart + 0.48));
+                            if (nextTime <= wStart) nextTime = wStart + 0.3;
+                            return { text: w.word || w.text || '', start: wStart, end: nextTime, spaceAfter: w.spaceAfter !== false };
                         }) : []
                     };
                 });
@@ -4501,7 +4505,7 @@ function onPlayerStateChange(event) {
                 // STEP 1: Try /api/lyrics (backend multi-provider API with exact 8-source fallback chain)
                 try {
                     const preferredProv = localStorage.getItem('axio_lyrics_default_provider') || 'all';
-                    let orderedList = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'unison', 'betterlyrics', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
+                    let orderedList = (window.getLyricsSourcesOrder ? window.getLyricsSourcesOrder() : ['lrcred', 'musixmatch', 'lyricsplus', 'betterlyrics', 'unison', 'paxsenix', 'simpmusic', 'kugou', 'lrclib'])
                         .filter(k => (window.getLyricsSourcesEnabled ? window.getLyricsSourcesEnabled()[k] !== false : true));
                     if (preferredProv === 'unison' || preferredProv === 'lrclib') {
                         orderedList = [preferredProv, ...orderedList.filter(k => k !== preferredProv)];
@@ -4545,18 +4549,22 @@ function onPlayerStateChange(event) {
                                 const isWordType = ytData.type === 'word_synced';
                                 fetchedLines = ytData.lines.map((l, lineIdx, lineArr) => {
                                     const nextLineTime = (lineIdx + 1 < lineArr.length) ? lineArr[lineIdx + 1].time : (l.time + 3.5);
+                                    const resolvedEnd = (l.end && l.end > l.time) ? l.end : nextLineTime;
                                     const hasWords = isWordType && Array.isArray(l.words) && l.words.length > 0;
                                     return {
                                         start: l.time,
-                                        end: nextLineTime,
+                                        end: resolvedEnd,
                                         text: l.text || '',
                                         translation: l.translation || '',
                                         romanization: l.romanization || '',
                                         isInstrumental: !!l.isInstrumental,
                                         words: hasWords ? l.words.map((w, idx, arr) => {
-                                            let nextTime = (idx + 1 < arr.length) ? arr[idx + 1].time : (w.time + 0.48);
-                                            if (nextTime <= w.time) nextTime = w.time + 0.3;
-                                            return { text: w.word || w.text || '', start: w.time || w.start || 0, end: nextTime, spaceAfter: w.spaceAfter !== false };
+                                            const wStart = w.time || w.start || 0;
+                                            let nextTime = (w.end && w.end > wStart)
+                                                ? w.end
+                                                : ((idx + 1 < arr.length) ? arr[idx + 1].time : (wStart + 0.48));
+                                            if (nextTime <= wStart) nextTime = wStart + 0.3;
+                                            return { text: w.word || w.text || '', start: wStart, end: nextTime, spaceAfter: w.spaceAfter !== false };
                                         }) : []
                                     };
                                 });
@@ -9229,39 +9237,40 @@ function applyLyricsAnimationSettings(settings) {
     root.style.setProperty('--lrc-bounce-scale', bounceScale);
     root.style.setProperty('--lrc-bounce-y', bounceY);
 
-    // Bridge Bounce to @braccato/core CSS custom properties
+    // Bridge Bounce to @braccato/core: ALWAYS preserve Unison's natural word/letter wave at rest,
+    // and layer extra line scale + word bounce when Bounce Amplitude > 0.
     if (bounceAmp > 0) {
         root.style.setProperty('--axio-lrc-animate-scale', '1');
         root.style.setProperty('--axio-lrc-animate-wobble', '1');
-        root.style.setProperty('--axio-lrc-active-scale', (1 + 0.04 * bounceRatio).toFixed(3));
-        root.style.setProperty('--axio-lrc-wave-peak', `translateY(-${(0.05 * bounceRatio).toFixed(3)}em)`);
-        root.style.setProperty('--axio-lrc-wave-settle', `translateY(-${(0.02 * bounceRatio).toFixed(3)}em)`);
+        root.style.setProperty('--axio-lrc-active-scale', (1 + 0.045 * bounceRatio).toFixed(3));
+        root.style.setProperty('--axio-lrc-wave-peak', `translateY(-${(0.055 * Math.max(1, bounceRatio)).toFixed(3)}em)`);
+        root.style.setProperty('--axio-lrc-wave-settle', `translateY(-${(0.02 * Math.max(1, bounceRatio)).toFixed(3)}em)`);
         root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
         root.style.setProperty('--axio-lrc-wobble-peak', `translateX(${(0.05 * bounceRatio).toFixed(3)}em) scaleX(${(1 + 0.025 * bounceRatio).toFixed(3)})`);
         root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
         root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
     } else {
         root.style.setProperty('--axio-lrc-animate-scale', '0');
-        root.style.setProperty('--axio-lrc-animate-wobble', '0');
+        root.style.setProperty('--axio-lrc-animate-wobble', '1');
         root.style.setProperty('--axio-lrc-active-scale', '1');
-        root.style.setProperty('--axio-lrc-wave-peak', 'translateY(0)');
-        root.style.setProperty('--axio-lrc-wave-settle', 'translateY(0)');
-        root.style.setProperty('--axio-lrc-wobble-from', 'none');
-        root.style.setProperty('--axio-lrc-wobble-peak', 'none');
-        root.style.setProperty('--axio-lrc-wobble-settle', 'none');
-        root.style.setProperty('--axio-lrc-wobble-to', 'none');
+        root.style.setProperty('--axio-lrc-wave-peak', 'translateY(-0.045em)');
+        root.style.setProperty('--axio-lrc-wave-settle', 'translateY(-0.015em)');
+        root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
+        root.style.setProperty('--axio-lrc-wobble-peak', 'translateX(0.025em) scaleX(1.014)');
+        root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
+        root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
     }
 
-    // Glow Intensity (35% calibrated default)
+    // Glow Intensity (35% calibrated default -> visible luminous word glow matching demo)
     const glowPct = (s.glowIntensity !== undefined ? s.glowIntensity : 35) / 100;
     const glowRadius = `${Math.round(12 * glowPct)}px`;
     const glowOpacity = (0.85 * glowPct).toFixed(2);
     root.style.setProperty('--lrc-glow-radius', glowRadius);
     root.style.setProperty('--lrc-glow-opacity', glowOpacity);
     root.style.setProperty('--axio-lrc-animate-glow', glowPct > 0.01 ? '1' : '0');
-    root.style.setProperty('--axio-lrc-glow-radius', `${(0.8 * glowPct).toFixed(2)}rem`);
+    root.style.setProperty('--axio-lrc-glow-radius', `${(0.95 * Math.max(0.35, glowPct)).toFixed(2)}rem`);
     root.style.setProperty('--axio-lrc-glow-color', glowPct > 0.01
-        ? `color(display-p3 1 1 1 / ${Math.min(1, 0.72 * glowPct).toFixed(3)})`
+        ? `color(display-p3 1 1 1 / ${Math.min(1, 0.35 + 0.5 * glowPct).toFixed(3)})`
         : 'transparent');
 
     // Fill Smoothness (20px full smoothness default)

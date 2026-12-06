@@ -1769,28 +1769,34 @@ def parse_time_str(t_str: str) -> float:
         return 0.0
 
 def parse_ttml_lyrics(ttml_text: str):
-    """Parses Apple Music TTML (Timed Text Markup Language) into structured line and word objects."""
+    """Parses Apple Music / Unison TTML into structured line and word objects with begin & end timings."""
     if not ttml_text or '<tt' not in ttml_text.lower():
         return []
     lines = []
-    # Match <p begin="..." end="..."> ... </p>
-    p_matches = re.findall(r'<p\s+[^>]*begin="([^"]+)"[^>]*>(.*?)</p>', ttml_text, re.DOTALL | re.IGNORECASE)
-    if not p_matches:
-        # Alternative pattern with begin and end anywhere in <p>
-        p_matches = re.findall(r'<p\s+[^>]*begin=["\']([^"\']+)["\'][^>]*>(.*?)</p>', ttml_text, re.DOTALL | re.IGNORECASE)
+    # Match <p ...begin="..."...> ... </p> preserving all attributes (e.g. end="...")
+    p_matches = re.findall(r'<p\b([^>]*)>(.*?)</p>', ttml_text, re.DOTALL | re.IGNORECASE)
 
-    for b_str, content in p_matches:
-        line_start = parse_time_str(b_str)
-        # Extract <span> word/syllable tags while preserving whitespace boundaries between spans
-        span_iter = list(re.finditer(r'<span\s+[^>]*begin=["\']([^"\']+)["\'][^>]*>(.*?)</span>', content, re.DOTALL | re.IGNORECASE))
+    for p_attrs, content in p_matches:
+        b_m = re.search(r'\bbegin=["\']([^"\']+)["\']', p_attrs, re.IGNORECASE)
+        if not b_m:
+            continue
+        e_m = re.search(r'\bend=["\']([^"\']+)["\']', p_attrs, re.IGNORECASE)
+        line_start = parse_time_str(b_m.group(1))
+        line_end = parse_time_str(e_m.group(1)) if e_m else None
+
+        span_iter = list(re.finditer(r'<span\b([^>]*)>(.*?)</span>', content, re.DOTALL | re.IGNORECASE))
         words = []
-        clean_text = re.sub(r'<[^>]+>', '', content).strip()
+        clean_text = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', content)).strip()
         if not clean_text:
             continue
 
         if span_iter:
             for idx, m in enumerate(span_iter):
-                s_begin = m.group(1)
+                s_attrs = m.group(1)
+                sb_m = re.search(r'\bbegin=["\']([^"\']+)["\']', s_attrs, re.IGNORECASE)
+                if not sb_m:
+                    continue
+                se_m = re.search(r'\bend=["\']([^"\']+)["\']', s_attrs, re.IGNORECASE)
                 raw_inner = re.sub(r'<[^>]+>', '', m.group(2))
                 w_clean = raw_inner.strip()
                 if not w_clean:
@@ -1798,20 +1804,39 @@ def parse_ttml_lyrics(ttml_text: str):
                 next_start = span_iter[idx + 1].start() if idx + 1 < len(span_iter) else len(content)
                 between_gap = re.sub(r'<[^>]+>', '', content[m.end():next_start])
                 has_trailing_ws = bool(raw_inner and raw_inner[-1].isspace()) or any(ch.isspace() for ch in between_gap)
-                words.append({
+                w_start = parse_time_str(sb_m.group(1))
+                w_end = parse_time_str(se_m.group(1)) if se_m else None
+                w_obj = {
                     "word": w_clean,
-                    "time": parse_time_str(s_begin),
+                    "time": w_start,
                     "spaceAfter": has_trailing_ws or (idx == len(span_iter) - 1)
-                })
-        else:
-            words = []
+                }
+                if w_end is not None and w_end > w_start:
+                    w_obj["end"] = w_end
+                words.append(w_obj)
 
-        lines.append({
+        # Normalize word end fallbacks & ensure space before background '(' if missing
+        for i in range(len(words) - 1):
+            if not words[i]["spaceAfter"] and words[i + 1]["word"].startswith("("):
+                words[i]["spaceAfter"] = True
+            if "end" not in words[i]:
+                nxt = words[i + 1]["time"]
+                words[i]["end"] = nxt if nxt > words[i]["time"] else round(words[i]["time"] + 0.4, 2)
+        if words and "end" not in words[-1]:
+            if line_end and line_end > words[-1]["time"]:
+                words[-1]["end"] = line_end
+            else:
+                words[-1]["end"] = round(words[-1]["time"] + 0.5, 2)
+
+        line_obj = {
             "time": line_start,
             "text": clean_text,
             "isInstrumental": False,
             "words": words
-        })
+        }
+        if line_end is not None and line_end > line_start:
+            line_obj["end"] = line_end
+        lines.append(line_obj)
 
     return lines
 
@@ -2238,7 +2263,12 @@ async def fetch_unison_lyrics(videoId: str, title: str, artist: str, client: htt
     base = "https://unison.betterlyrics.org"
 
     def _build_result(data: dict):
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or data.get("hidden"):
+            return None
+        score = data.get("score")
+        if isinstance(score, (int, float)) and score < -2:
+            return None
+        if title and data.get("song") and not _is_track_match(title, artist, data.get("song", ""), data.get("artist", "")):
             return None
         raw = data.get("lyrics")
         if not raw or not isinstance(raw, str):
@@ -2433,7 +2463,7 @@ async def get_lyrics(
     videoId: str = "",
     title: str = "",
     artist: str = "",
-    order: str = "lrcred,musixmatch,lyricsplus,unison,betterlyrics,paxsenix,simpmusic,kugou,lrclib",
+    order: str = "lrcred,musixmatch,lyricsplus,betterlyrics,unison,paxsenix,simpmusic,kugou,lrclib",
     prioritize_syllable: bool = True,
     paxsenix_key: str = "",
     betterlyrics_key: str = "",
@@ -2449,7 +2479,7 @@ async def get_lyrics(
 
     provider_keys = [k.strip().lower() for k in (order or "").split(",") if k.strip()]
     if not provider_keys:
-        provider_keys = ["lrcred", "musixmatch", "lyricsplus", "unison", "betterlyrics", "paxsenix", "simpmusic", "kugou", "lrclib"]
+        provider_keys = ["lrcred", "musixmatch", "lyricsplus", "betterlyrics", "unison", "paxsenix", "simpmusic", "kugou", "lrclib"]
 
     sources = []
     active_source = None
