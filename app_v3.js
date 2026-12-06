@@ -16,6 +16,8 @@ window.AxioShaderEngine = (function() {
     let currentImage = null;
     let pendingImage = null;
     let beatPulse = 0.0;
+    let currentWarp = 0.85;
+    let currentSpeed = 0.26;
     let animId = null;
 
     function syncCanvasResolution() {
@@ -44,16 +46,18 @@ window.AxioShaderEngine = (function() {
             if (typeof window.Kawarp !== 'undefined') {
                 syncCanvasResolution();
                 kawarp = new window.Kawarp(canvas, {
-                    warpIntensity: 0.9,
-                    blurPasses: 5,
-                    animationSpeed: 0.85,
-                    saturation: 1.5,
-                    tintColor: [0.157, 0.157, 0.235],
-                    tintIntensity: 0.08,
+                    warpIntensity: 0.85,
+                    blurPasses: 11,
+                    animationSpeed: 0.26,
+                    saturation: 1.16,
+                    tintColor: [0.06, 0.06, 0.10],
+                    tintIntensity: 0.20,
                     dithering: 0.008,
                     transitionDuration: 420,
                     scale: 1.0
                 });
+                currentWarp = 0.85;
+                currentSpeed = 0.26;
 
                 if (!document.hidden) {
                     kawarp.start();
@@ -84,22 +88,34 @@ window.AxioShaderEngine = (function() {
                 animId = null;
                 return;
             }
-            if (typeof audioPlayer !== 'undefined' && !audioPlayer.paused) {
+            const isPlaying = typeof audioPlayer !== 'undefined' && !audioPlayer.paused;
+            let targetWarp = 0.85;
+            let targetSpeed = 0.24;
+            if (isPlaying) {
                 const t = performance.now() * 0.001;
-                const rPulse = (Math.sin(t * 4.5) * 0.5 + 0.5) * 0.35;
+                const rPulse = (Math.sin(t * 3.8) * 0.5 + 0.5) * 0.25;
                 beatPulse = Math.max(beatPulse, rPulse);
-                kawarp.warpIntensity = Math.min(1.0, 0.9 + beatPulse * 0.08);
-                kawarp.animationSpeed = 0.78 + beatPulse * 0.18;
-                beatPulse *= 0.95;
+                targetWarp = Math.min(0.92, 0.86 + beatPulse * 0.045);
+                targetSpeed = 0.72 + beatPulse * 0.14;
+                beatPulse *= 0.94;
             } else {
-                kawarp.warpIntensity = 0.9;
-                kawarp.animationSpeed = 0.28;
-                if (beatPulse < 0.01) {
-                    beatPulse = 0;
-                    animId = null;
-                    return; // Sleep beat loop while paused until audio resumes
-                }
-                beatPulse *= 0.9;
+                beatPulse *= 0.88;
+                if (beatPulse < 0.005) beatPulse = 0;
+            }
+
+            // Smoothly damp warpIntensity & animationSpeed so pausing never causes a visual jerk
+            currentWarp += (targetWarp - currentWarp) * 0.05;
+            currentSpeed += (targetSpeed - currentSpeed) * 0.05;
+            kawarp.warpIntensity = currentWarp;
+            kawarp.animationSpeed = currentSpeed;
+
+            if (!isPlaying && beatPulse === 0 && Math.abs(targetWarp - currentWarp) < 0.0008 && Math.abs(targetSpeed - currentSpeed) < 0.001) {
+                currentWarp = targetWarp;
+                currentSpeed = targetSpeed;
+                kawarp.warpIntensity = currentWarp;
+                kawarp.animationSpeed = currentSpeed;
+                animId = null;
+                return;
             }
             animId = requestAnimationFrame(loop);
         }
@@ -126,16 +142,16 @@ window.AxioShaderEngine = (function() {
         if (!canvas) canvas = document.getElementById('webgl-shader-canvas');
         if (!canvas) return;
         if (!amount || amount <= 0.001) {
-            canvas.style.filter = '';
-            if (kawarp) kawarp.tintIntensity = 0.08;
+            canvas.style.filter = 'blur(14px) brightness(0.76)';
+            if (kawarp) kawarp.tintIntensity = 0.20;
             return;
         }
         const lum = typeof highlightLum === 'number' ? highlightLum : 0.88;
         const bright = window.AxioArtworkBrightness
             ? window.AxioArtworkBrightness.brightnessForHighlight(lum, Math.min(1, amount * 0.75))
             : Math.max(0.38, 1 - amount * 0.48);
-        canvas.style.filter = `brightness(${bright.toFixed(3)}) saturate(1.16)`;
-        if (kawarp) kawarp.tintIntensity = 0.26;
+        canvas.style.filter = `blur(14px) brightness(${(bright * 0.78).toFixed(3)}) saturate(1.08)`;
+        if (kawarp) kawarp.tintIntensity = 0.30;
     }
 
     function loadGradient(colors, angle = 135) {
@@ -5307,9 +5323,6 @@ function onPlayerStateChange(event) {
                 } else {
                     durationEl.textContent = formatTime(dur);
                 }
-            }
-            if (window.AxioShaderEngine && !audioPlayer.paused) {
-                window.AxioShaderEngine.triggerBeat(0.4);
             }
         }
 

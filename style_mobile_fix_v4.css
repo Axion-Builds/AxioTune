@@ -79,6 +79,8 @@
             pointer-events: none;
             overflow: hidden;
             opacity: 1;
+            filter: blur(14px) brightness(0.76);
+            transform: scale(1.05);
             transition: opacity 0.8s ease;
         }
 
@@ -2585,14 +2587,12 @@
         #right-panel.lyrics-hidden #lyrics-container { opacity: 0; pointer-events: none; }
         #right-panel.lyrics-hidden { background: transparent; }
 
-        /* Full Screen Hiding Logic */
+        /* Full Screen Hiding Logic (keep #player-queue-btn accessible in fullscreen) */
         body.full-screen-mode #side-nav,
         body.full-screen-mode #radial-nav-container,
         body.full-screen-mode .radial-nav-container,
         body.full-screen-mode #top-bar-wrapper,
         body.full-screen-mode #global-back-btn,
-        body.full-screen-mode #player-queue-btn,
-        body.full-screen-mode .player-queue-pill-btn,
         body.full-screen-mode .screen-back-btn,
         body.full-screen-mode .floating-side-btn,
         body.full-screen-mode #top-bar,
@@ -2637,9 +2637,7 @@
         body.full-screen-mode.show-ui #top-bar,
         body.full-screen-mode.show-ui #top-right-controls,
         body.full-screen-mode.show-ui #top-bar-wrapper,
-        body.full-screen-mode.show-ui #global-back-btn,
-        body.full-screen-mode.show-ui #player-queue-btn,
-        body.full-screen-mode.show-ui .player-queue-pill-btn {
+        body.full-screen-mode.show-ui #global-back-btn {
             transform: translateY(0);
             opacity: 1 !important;
             visibility: visible !important;
