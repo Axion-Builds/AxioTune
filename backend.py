@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, Response
 import yt_dlp
 import uvicorn
@@ -62,7 +63,9 @@ async def run_sync(func, *args, **kwargs):
     return await loop.run_in_executor(executor, lambda: func(*args, **kwargs))
 
 app = FastAPI()
+app.add_middleware(GZipMiddleware, minimum_size=500)
 AUTH_FILE = "headers_auth.json"
+_AUTH_EPOCH = 0
 ytmusic = None
 
 def init_db():
@@ -231,8 +234,9 @@ def save_headers_to_json(headers_str: str, filepath: str):
         json.dump(headers_dict, f, indent=4)
 
 def init_ytmusic():
-    global ytmusic, USER_PROFILE_CACHE
+    global ytmusic, USER_PROFILE_CACHE, _AUTH_EPOCH
     USER_PROFILE_CACHE = {"data": None, "timestamp": 0}
+    _AUTH_EPOCH += 1
     loaded_auth = False
 
     # Check if YTM_COOKIE is provided via environment variable (persists across Render deploys)
@@ -1031,6 +1035,12 @@ async def proxy_stream(request: Request, url: str):
 # Endpoint to extract the raw live streaming audio URL from YouTube
 @app.get("/api/trending")
 async def get_trending():
+    cache_key = f"trending_v1_{_AUTH_EPOCH}"
+    now = time.time()
+    if cache_key in API_CACHE:
+        cached_val, cached_ts = API_CACHE[cache_key]
+        if now - cached_ts < API_CACHE_TTL:
+            return cached_val
     try:
         def fetch_trending():
             # Curated aesthetic pop, indie, and top global charts (strictly avoids regional/Bhojpuri spam)
@@ -1060,7 +1070,9 @@ async def get_trending():
             vid = item.get('videoId') or ""
             trending.append({"title": title, "artist": artist_name, "cover": thumbnail, "videoId": vid, "id": vid})
 
-        return {"status": "success", "top_songs": top_songs, "trending": trending, "results": top_songs + trending}
+        res_payload = {"status": "success", "top_songs": top_songs, "trending": trending, "results": top_songs + trending}
+        API_CACHE[cache_key] = (res_payload, now)
+        return res_payload
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1618,7 +1630,13 @@ async def get_quick_picks(seeds: str = "", history: str = "", refresh: bool = Fa
 
 
 @app.get("/api/home")
-async def get_home(seeds: str = "", history: str = ""):
+async def get_home(seeds: str = "", history: str = "", refresh: bool = False):
+    cache_key = f"home_v1_{_AUTH_EPOCH}_{seeds}_{history[:120]}"
+    now = time.time()
+    if not refresh and cache_key in API_CACHE:
+        cached_val, cached_ts = API_CACHE[cache_key]
+        if now - cached_ts < 180:
+            return cached_val
     try:
         def fetch_home():
             return ytmusic.get_home(limit=25)
@@ -1702,7 +1720,10 @@ async def get_home(seeds: str = "", history: str = ""):
         elif quick_picks_section and quick_picks_section.get("contents"):
             clean_feed.insert(0, quick_picks_section)
             
-        return {"status": "success", "feed": clean_feed}
+        res_payload = {"status": "success", "feed": clean_feed}
+        if clean_feed:
+            API_CACHE[cache_key] = (res_payload, now)
+        return res_payload
     except Exception as e:
         return {"status": "error", "message": str(e)}
 

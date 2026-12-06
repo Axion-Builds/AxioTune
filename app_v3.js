@@ -20,15 +20,21 @@ window.AxioShaderEngine = (function() {
 
     function syncCanvasResolution() {
         if (!canvas) return;
-        const scale = 0.5;
+        const scale = document.body?.classList.contains('performance-mode') ? 0.25 : 0.36;
         canvas.width = Math.max(1, Math.round(window.innerWidth * scale));
         canvas.height = Math.max(1, Math.round(window.innerHeight * scale));
         if (kawarp) kawarp.resize();
     }
 
+    function isDisabledByPrefs() {
+        return window.innerWidth <= 768 ||
+            document.body?.classList.contains('performance-mode') ||
+            document.body?.classList.contains('disable-animations');
+    }
+
     function init() {
-        if (window.innerWidth <= 768) {
-            return; // Pure OLED black on mobile - prevent mobile GPU overheat & battery drain
+        if (isDisabledByPrefs()) {
+            return; // Pure OLED black on mobile or low-power mode
         }
         if (kawarp) return;
         canvas = document.getElementById('webgl-shader-canvas');
@@ -39,19 +45,21 @@ window.AxioShaderEngine = (function() {
                 syncCanvasResolution();
                 kawarp = new window.Kawarp(canvas, {
                     warpIntensity: 0.9,
-                    blurPasses: 8,
-                    animationSpeed: 0.8,
+                    blurPasses: 5,
+                    animationSpeed: 0.85,
                     saturation: 1.5,
                     tintColor: [0.157, 0.157, 0.235],
                     tintIntensity: 0.08,
                     dithering: 0.008,
-                    transitionDuration: 1000,
+                    transitionDuration: 420,
                     scale: 1.0
                 });
 
-                kawarp.start();
-                isRunning = true;
-                startBeatLoop();
+                if (!document.hidden) {
+                    kawarp.start();
+                    isRunning = true;
+                    startBeatLoop();
+                }
 
                 const coverArt = document.getElementById('cover-art');
                 const toLoad = pendingImage || ((coverArt && coverArt.src && coverArt.src !== window.location.href && !coverArt.src.includes('default_cover.jpg'))
@@ -70,20 +78,28 @@ window.AxioShaderEngine = (function() {
     }
 
     function startBeatLoop() {
-        if (animId !== null) return;
+        if (animId !== null || !isRunning || document.hidden) return;
         function loop() {
-            if (kawarp && isRunning) {
-                if (typeof audioPlayer !== 'undefined' && !audioPlayer.paused) {
-                    const t = performance.now() * 0.001;
-                    const rPulse = (Math.sin(t * 4.5) * 0.5 + 0.5) * 0.35;
-                    beatPulse = Math.max(beatPulse, rPulse);
-                    kawarp.warpIntensity = Math.min(1.0, 0.9 + beatPulse * 0.08);
-                    kawarp.animationSpeed = 0.78 + beatPulse * 0.18;
-                } else if (kawarp) {
-                    kawarp.warpIntensity = 0.9;
-                    kawarp.animationSpeed = 0.28;
-                }
+            if (!kawarp || !isRunning || document.hidden) {
+                animId = null;
+                return;
+            }
+            if (typeof audioPlayer !== 'undefined' && !audioPlayer.paused) {
+                const t = performance.now() * 0.001;
+                const rPulse = (Math.sin(t * 4.5) * 0.5 + 0.5) * 0.35;
+                beatPulse = Math.max(beatPulse, rPulse);
+                kawarp.warpIntensity = Math.min(1.0, 0.9 + beatPulse * 0.08);
+                kawarp.animationSpeed = 0.78 + beatPulse * 0.18;
                 beatPulse *= 0.95;
+            } else {
+                kawarp.warpIntensity = 0.9;
+                kawarp.animationSpeed = 0.28;
+                if (beatPulse < 0.01) {
+                    beatPulse = 0;
+                    animId = null;
+                    return; // Sleep beat loop while paused until audio resumes
+                }
+                beatPulse *= 0.9;
             }
             animId = requestAnimationFrame(loop);
         }
@@ -135,18 +151,24 @@ window.AxioShaderEngine = (function() {
     }
 
     function start() {
-        if (window.innerWidth <= 768) return;
-        if (kawarp) kawarp.start();
+        if (isDisabledByPrefs() || document.hidden) return;
+        if (!kawarp) { init(); return; }
+        kawarp.start();
         isRunning = true;
+        startBeatLoop();
     }
 
     function stop() {
         if (kawarp) kawarp.stop();
         isRunning = false;
+        if (animId !== null) {
+            cancelAnimationFrame(animId);
+            animId = null;
+        }
     }
 
     window.addEventListener('resize', () => {
-        if (window.innerWidth <= 768) {
+        if (isDisabledByPrefs()) {
             stop();
         } else {
             syncCanvasResolution();
@@ -169,6 +191,7 @@ window.AxioShaderEngine = (function() {
         init,
         start,
         stop,
+        wakeBeat: startBeatLoop,
         loadImage,
         loadGradient,
         setHighlightClamp,
@@ -5004,11 +5027,6 @@ function onPlayerStateChange(event) {
                         const isExp = Boolean(songData.isExplicit || songData.explicit || /\b(explicit|dirty|uncensored)\b/i.test(songData.title));
                         expBadge.style.display = isExp ? 'inline-flex' : 'none';
                     }
-                    
-                    const bgImg = new Image();
-                    bgImg.crossOrigin = 'Anonymous';
-                    bgImg.src = smallThumb;
-                    bgImg.decode().catch(() => {});
                 }
 
                 // We ALWAYS add song-playing so the ambient-wrapper becomes visible
@@ -5558,11 +5576,11 @@ function onPlayerStateChange(event) {
         }, { passive: true });
 
         function animationLoop() {
-            if (!isDraggingProgress) updateProgressUI();
             if (!window._appTabHidden) {
+                if (!isDraggingProgress && !audioPlayer.paused) updateProgressUI();
                 const usingBraccato = window.innerWidth > 768 && rightPanel?.classList.contains('braccato-active');
                 if (usingBraccato) {
-                    window.AxioBraccato?.updateTeaserFromActive();
+                    if (!audioPlayer.paused) window.AxioBraccato?.updateTeaserFromActive();
                 } else if (lineElements && lineElements.length > 0 && window._currentLyricsType !== 'plain_text') {
                     // Focus Mode: We let it scroll, but CSS will fade it out to prevent lag
                     if (!audioPlayer.paused) processLyricsFrame();
@@ -6034,6 +6052,9 @@ function onPlayerStateChange(event) {
             return palette.map(p => [p.r, p.g, p.b]);
         }
 
+        let _lastDynamicColorKey = '';
+        let _dynamicColorToken = 0;
+
         async function updateDynamicColors() {
             try {
                 const title = (trackTitleEl?.textContent || '').trim();
@@ -6049,12 +6070,14 @@ function onPlayerStateChange(event) {
                 
                 // Guaranteed CORS-enabled proxy URL for Kawarp WebGL texture & remote images
                 const proxyUrl = isLocalOrData ? effectiveSrc : ('/api/cover?yt_thumb=' + encodeURIComponent(effectiveSrc) + '&q=' + encodeURIComponent(title + ' ' + artist));
-                
-                if (window.AxioShaderEngine) {
-                    window.AxioShaderEngine.loadImage(proxyUrl);
-                }
-                
+                const colorKey = `${proxyUrl}|${coverArt.complete ? 1 : 0}`;
+                if (colorKey === _lastDynamicColorKey) return;
+                _lastDynamicColorKey = colorKey;
+                const myColorToken = ++_dynamicColorToken;
+
+                let usedGradient = false;
                 function processImageData(ctx) {
+                    if (myColorToken !== _dynamicColorToken) return;
                     const data = ctx.getImageData(0, 0, 32, 32).data;
                     let rSum = 0, gSum = 0, bSum = 0;
                     let whitePixelCount = 0;
@@ -6097,6 +6120,7 @@ function onPlayerStateChange(event) {
                     }
 
                     if (!isMobileView && (whiteRatio >= 0.72 || avgLum >= 0.80) && window.AxioShaderEngine?.loadGradient) {
+                        usedGradient = true;
                         const rawPalette = extractVibrantPalette(ctx, 32, 32) || [];
                         const richHex = rawPalette
                             .map(([r, g, b]) => {
@@ -6147,19 +6171,25 @@ function onPlayerStateChange(event) {
                     }
                 }
 
-                // Always ensure proxyUrl image is processed to get authentic colors & scrim
-                const img = new Image();
-                img.crossOrigin = 'anonymous';
-                img.onload = () => {
-                    try {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = 32; canvas.height = 32;
-                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                        ctx.drawImage(img, 0, 0, 32, 32);
-                        processImageData(ctx);
-                    } catch(e) {}
-                };
-                img.src = proxyUrl;
+                if (!usedGradient && window.AxioShaderEngine) {
+                    window.AxioShaderEngine.loadImage(proxyUrl);
+                }
+
+                if (!directSuccess) {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => {
+                        if (myColorToken !== _dynamicColorToken) return;
+                        try {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = 32; canvas.height = 32;
+                            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                            ctx.drawImage(img, 0, 0, 32, 32);
+                            processImageData(ctx);
+                        } catch(e) {}
+                    };
+                    img.src = proxyUrl;
+                }
             } catch(e) {}
         }
         
@@ -9454,6 +9484,7 @@ document.addEventListener('DOMContentLoaded', () => {
         perfToggle.checked = isPerf;
         if (isPerf) {
             document.body.classList.add('performance-mode');
+            window.AxioShaderEngine?.stop?.();
         } else {
             document.body.classList.remove('performance-mode');
         }
@@ -9462,8 +9493,10 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('apple_performance_mode', e.target.checked);
             if (e.target.checked) {
                 document.body.classList.add('performance-mode');
+                window.AxioShaderEngine?.stop?.();
             } else {
                 document.body.classList.remove('performance-mode');
+                window.AxioShaderEngine?.start?.();
             }
         });
     }
@@ -9475,14 +9508,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const animVal = localStorage.getItem('apple_animations');
         const isAnim = animVal === null ? true : animVal === 'true';
         animToggle.checked = isAnim;
-        if (!isAnim) document.body.classList.add('disable-animations');
+        if (!isAnim) {
+            document.body.classList.add('disable-animations');
+            window.AxioShaderEngine?.stop?.();
+        }
         
         animToggle.addEventListener('change', (e) => {
             localStorage.setItem('apple_animations', e.target.checked);
             if (!e.target.checked) {
                 document.body.classList.add('disable-animations');
+                window.AxioShaderEngine?.stop?.();
             } else {
                 document.body.classList.remove('disable-animations');
+                window.AxioShaderEngine?.start?.();
             }
         });
     }
@@ -9784,12 +9822,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     // We just listen to visibility and pause/resume the audio-derived loops via a flag
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-            // Tab hidden — audio still plays but we don't need to render lyrics frames
+            // Tab hidden — audio still plays but pause WebGL shader & lyrics rendering
             window._appTabHidden = true;
+            window.AxioShaderEngine?.stop?.();
         } else {
             window._appTabHidden = false;
+            window.AxioShaderEngine?.start?.();
         }
     });
+    if (typeof audioPlayer !== 'undefined' && audioPlayer.addEventListener) {
+        audioPlayer.addEventListener('play', () => {
+            window.AxioShaderEngine?.wakeBeat?.();
+        });
+    }
 })();
 
 // ── Voice Search (Mic Button) ──
