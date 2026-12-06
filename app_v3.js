@@ -2411,10 +2411,10 @@ function onPlayerStateChange(event) {
             root.style.setProperty('--font-heading', '-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif');
             // Lyrics font size & family & style & line transition animation
             const fontSizeMap = {
-                small: 'clamp(1.18rem, 2.15vw, 2.0rem)',
-                medium: 'clamp(1.5rem, 2.85vw, 2.65rem)',
-                large: 'clamp(1.8rem, 3.35vw, 3.15rem)',
-                xlarge: 'clamp(2.1rem, 3.95vw, 3.75rem)'
+                small: 'clamp(1.38rem, 2.35vw, 2.15rem)',
+                medium: 'clamp(1.85rem, 3.15vw, 2.85rem)',
+                large: 'clamp(2.15rem, 3.65vw, 3.35rem)',
+                xlarge: 'clamp(2.45rem, 4.2vw, 3.9rem)'
             };
             const sizeKey = normalizeLyricsFontSizeKey(s.lyricsFontSize);
             const resolvedFontSize = fontSizeMap[sizeKey]
@@ -2423,6 +2423,13 @@ function onPlayerStateChange(event) {
 
             const transitionMode = VALID_LYRICS_TRANSITIONS.includes(s.lyricsTransition) ? s.lyricsTransition : 'cascade';
             root.dataset.lyricsTransition = transitionMode;
+            const dockTransBtn = document.getElementById('lyrics-transition-dock-btn');
+            if (dockTransBtn) {
+                const shortLabels = { cascade: 'Cascade', spring: 'Spring', slide: 'Slide', cinematic: 'Cinema' };
+                const span = dockTransBtn.querySelector('.dock-motion-label');
+                if (span) span.textContent = shortLabels[transitionMode] || 'Cascade';
+                dockTransBtn.classList.toggle('active', transitionMode !== 'cascade');
+            }
 
             const fontMap = {
                 default: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Helvetica Neue', sans-serif",
@@ -2664,6 +2671,22 @@ function onPlayerStateChange(event) {
                 appSettings.lyricsTransition = VALID_LYRICS_TRANSITIONS.includes(e.target.value) ? e.target.value : 'cascade';
                 saveSettings(appSettings); applySettings(appSettings);
             });
+            window.cycleLyricsTransitionMode = function(ev) {
+                if (ev) ev.stopPropagation();
+                const current = VALID_LYRICS_TRANSITIONS.includes(appSettings.lyricsTransition) ? appSettings.lyricsTransition : 'cascade';
+                const next = VALID_LYRICS_TRANSITIONS[(VALID_LYRICS_TRANSITIONS.indexOf(current) + 1) % VALID_LYRICS_TRANSITIONS.length];
+                appSettings.lyricsTransition = next;
+                saveSettings(appSettings);
+                applySettings(appSettings);
+                syncSettingsUI(appSettings);
+                const labels = {
+                    cascade: 'Apple Cascade',
+                    spring: 'Elastic Spring Lift',
+                    slide: 'Kinetic Slide & Glide',
+                    cinematic: 'Cinematic Focus Pull'
+                };
+                if (typeof showToast === 'function') showToast(`✨ Lyrics Motion: ${labels[next] || next}`);
+            };
             // Lyrics Translation Language
             document.getElementById('lyrics-translate-lang-select')?.addEventListener('change', async (e) => {
                 window._lyricsTargetLang = e.target.value;
@@ -9286,7 +9309,7 @@ function applyLyricsAnimationSettings(settings) {
     root.style.setProperty('--lrc-bounce-y', bounceY);
 
     const transitionMode = (typeof appSettings !== 'undefined' && appSettings?.lyricsTransition) || root.dataset.lyricsTransition || 'cascade';
-    const transitionBaseScale = transitionMode === 'spring' ? 1.03 : transitionMode === 'slide' ? 1.015 : transitionMode === 'cinematic' ? 1.03 : 1;
+    const transitionBaseScale = transitionMode === 'spring' ? 1.045 : transitionMode === 'slide' ? 1.02 : transitionMode === 'cinematic' ? 1.04 : 1;
     const effectiveActiveScale = bounceAmp > 0 ? Math.max(1 + 0.045 * bounceRatio, transitionBaseScale) : transitionBaseScale;
     root.style.setProperty('--axio-lrc-transition-scale', effectiveActiveScale.toFixed(3));
 

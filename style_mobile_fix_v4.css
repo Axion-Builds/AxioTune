@@ -10,7 +10,7 @@
             --accent3-rgb: 75, 159, 255;
             --glass-blur: 30px;
             --glass-bg: rgba(255,255,255,0.08);
-            --lyrics-font-size: clamp(1.5rem, 2.85vw, 2.65rem);
+            --lyrics-font-size: clamp(1.85rem, 3.15vw, 2.85rem);
             --lyrics-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
             --bg-brightness: 0.5;
         }

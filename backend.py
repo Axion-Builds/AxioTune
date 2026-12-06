@@ -382,7 +382,7 @@ def get_css(filename: str):
 @app.get("/{filename}.js")
 def get_js(filename: str):
     if os.path.exists(f"{filename}.js"):
-        return FileResponse(f"{filename}.js")
+        return FileResponse(f"{filename}.js", headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"})
     raise HTTPException(status_code=404, detail="File not found")
 
 @app.get("/{filename}.json")

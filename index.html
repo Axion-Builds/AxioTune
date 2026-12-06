@@ -52,7 +52,7 @@
     <!-- Load YouTube IFrame API -->
     <script src="https://www.youtube.com/iframe_api"></script>
     
-    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=354">
+    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=355">
     <link rel="stylesheet" href="desktop_stacks.css?v=4">
     <link rel="stylesheet" href="braccato_unison.css?v=1">
     <link rel="manifest" href="manifest.json">
@@ -2453,6 +2453,14 @@
                         </svg>
                     </button>
 
+                    <!-- Cycle Line Transition Animation -->
+                    <button id="lyrics-transition-dock-btn" class="lyrics-dock-btn" title="Switch Line Transition Animation" onclick="if(typeof cycleLyricsTransitionMode==='function') cycleLyricsTransitionMode(event)" style="width:auto; padding:0 8px; gap:4px; font-size:11px; font-weight:600;">
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
+                            <path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/>
+                        </svg>
+                        <span class="dock-motion-label">Cascade</span>
+                    </button>
+
                     <!-- Timing Offset Adjustment -->
                     <div class="lyrics-dock-offset-group" id="lyrics-dock-offset-group">
                         <svg class="dock-clock-icon" viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
@@ -3774,8 +3782,8 @@
         </button>
     </nav>
 
-    <script src="braccato_unison_bundle.js?v=5"></script>
-    <script src="app_v3.js?v=342"></script>
+    <script src="braccato_unison_bundle.js?v=6"></script>
+    <script src="app_v3.js?v=343"></script>
     <script src="desktop_stacks.js?v=5" defer></script>
     <script src="mobile_stacks.js?v=10" defer></script>
     <script>
