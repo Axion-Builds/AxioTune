@@ -150,20 +150,25 @@ blyrics-letter-wave = true;
 	--blyrics-glow-color: color(display-p3 1 1 1 / 1);
 }
 
-/* AxioTune Line Transition Animation Presets */
+/* AxioTune Line Transition Animation Presets (Pure CSS transitions + jerk-free scroll curves) */
 :root[data-lyrics-transition="spring"] .blyrics-container {
-	--blyrics-lyric-scroll-timing-function: cubic-bezier(0.22, 1.28, 0.36, 1);
-	--blyrics-line-scroll-duration: calc(540ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 28ms);
-	--blyrics-line-scroll-above-duration: calc(500ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 20ms);
-	--blyrics-line-scroll-below-duration: calc(560ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 32ms);
-	--blyrics-animate-line-scale: 1;
-	--blyrics-scale-transition-duration: 0.52s;
-	--blyrics-line-enter-easing: cubic-bezier(0.34, 1.56, 0.64, 1);
-	--blyrics-line-exit-easing: cubic-bezier(0.22, 1, 0.36, 1);
-	--blyrics-line-enter-transform-from: translateY(0.42em) scale(0.88);
-	--blyrics-line-enter-transform-to: translateY(0) scale(var(--axio-lrc-transition-scale, 1.045));
-	--blyrics-line-exit-transform-from: translateY(0) scale(var(--axio-lrc-transition-scale, 1.045));
-	--blyrics-line-exit-transform-to: translateY(0) scale(var(--blyrics-scale));
+	--blyrics-lyric-scroll-timing-function: cubic-bezier(0.18, 1, 0.28, 1);
+	--blyrics-line-scroll-duration: calc(480ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 24ms);
+	--blyrics-line-scroll-above-duration: calc(460ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 18ms);
+	--blyrics-line-scroll-below-duration: calc(500ms + min(var(--blyrics-line-scroll-abs-relative-index), 5) * 28ms);
+	--blyrics-animate-line-scale: var(--axio-lrc-animate-scale, 0);
+	--blyrics-scale: 0.95;
+}
+
+:root[data-lyrics-transition="spring"] .blyrics-container > div {
+	transition:
+		filter 0.36s ease,
+		opacity 0.32s ease,
+		transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+:root[data-lyrics-transition="spring"] .blyrics-container > div.blyrics--active {
+	transform: translateY(-2px) scale(var(--axio-lrc-transition-scale, 1.04)) !important;
 }
 
 :root[data-lyrics-transition="slide"] .blyrics-container {
@@ -171,14 +176,24 @@ blyrics-letter-wave = true;
 	--blyrics-line-scroll-duration: calc(600ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 22ms);
 	--blyrics-line-scroll-above-duration: calc(560ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 18ms);
 	--blyrics-line-scroll-below-duration: calc(620ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 26ms);
-	--blyrics-animate-line-scale: 1;
-	--blyrics-scale-transition-duration: 0.48s;
-	--blyrics-line-enter-easing: cubic-bezier(0.16, 1, 0.3, 1);
-	--blyrics-line-exit-easing: cubic-bezier(0.4, 0, 0.2, 1);
-	--blyrics-line-enter-transform-from: translateX(46px) scale(0.93);
-	--blyrics-line-enter-transform-to: translateX(0px) scale(var(--axio-lrc-transition-scale, 1.02));
-	--blyrics-line-exit-transform-from: translateX(0px) scale(var(--axio-lrc-transition-scale, 1.02));
-	--blyrics-line-exit-transform-to: translateX(0px) scale(var(--blyrics-scale));
+	--blyrics-animate-line-scale: var(--axio-lrc-animate-scale, 0);
+	--blyrics-scale: 0.95;
+}
+
+:root[data-lyrics-transition="slide"] .blyrics-container > div {
+	transform: translateX(0px) scale(var(--blyrics-scale));
+	transition:
+		filter 0.38s ease,
+		opacity 0.36s ease,
+		transform 0.48s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+:root[data-lyrics-transition="slide"] .blyrics-container:has(.blyrics--active):not(.blyrics-user-scrolling) > div:not(.blyrics--active):not(.blyrics--active ~ div) {
+	transform: translateX(-6px) scale(0.94);
+}
+
+:root[data-lyrics-transition="slide"] .blyrics-container > div.blyrics--active {
+	transform: translateX(16px) scale(var(--axio-lrc-transition-scale, 1.02)) !important;
 }
 
 :root[data-lyrics-transition="cinematic"] .blyrics-container {
@@ -186,14 +201,15 @@ blyrics-letter-wave = true;
 	--blyrics-line-scroll-duration: calc(960ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 115ms + (var(--blyrics-line-scroll-abs-relative-index) + 1) * 30ms);
 	--blyrics-line-scroll-above-duration: calc(980ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 36ms);
 	--blyrics-line-scroll-below-duration: calc(960ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 115ms + (var(--blyrics-line-scroll-abs-relative-index) + 1) * 30ms);
-	--blyrics-animate-line-scale: 1;
-	--blyrics-scale-transition-duration: 0.64s;
-	--blyrics-line-enter-easing: cubic-bezier(0.22, 1, 0.36, 1);
-	--blyrics-line-exit-easing: cubic-bezier(0.4, 0, 0.2, 1);
-	--blyrics-line-enter-transform-from: translateY(0.28em) scale(0.86);
-	--blyrics-line-enter-transform-to: translateY(0) scale(var(--axio-lrc-transition-scale, 1.04));
-	--blyrics-line-exit-transform-from: translateY(0) scale(var(--axio-lrc-transition-scale, 1.04));
-	--blyrics-line-exit-transform-to: translateY(0) scale(var(--blyrics-scale));
+	--blyrics-animate-line-scale: var(--axio-lrc-animate-scale, 0);
+	--blyrics-scale: 0.92;
+}
+
+:root[data-lyrics-transition="cinematic"] .blyrics-container > div {
+	transition:
+		filter 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+		opacity 0.6s ease,
+		transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 :root[data-lyrics-transition="cinematic"] .blyrics-container:has(.blyrics--active):not(.blyrics-user-scrolling) > div:not(.blyrics--active):not(.blyrics--active ~ div) {
@@ -204,6 +220,10 @@ blyrics-letter-wave = true;
 :root[data-lyrics-transition="cinematic"] .blyrics-container:has(.blyrics--active):not(.blyrics-user-scrolling) > div.blyrics--active ~ div {
 	opacity: 0.48;
 	filter: blur(1.6px);
+}
+
+:root[data-lyrics-transition="cinematic"] .blyrics-container > div.blyrics--active {
+	transform: scale(var(--axio-lrc-transition-scale, 1.035)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8699,48 +8699,40 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     opacity: 0.84;
 }
 
-/* Line Transition Animation Styles (Mobile & Fallback Renderer) */
-@keyframes axioLrcSpringIn {
-    0% { opacity: 0.45; transform: translateY(10px) scale(0.93); filter: blur(1.5px); }
-    65% { opacity: 1; transform: translateY(-2px) scale(1.035); filter: blur(0px); }
-    100% { opacity: 1; transform: translateY(0) scale(1.02); filter: blur(0px); }
-}
-@keyframes axioLrcSlideIn {
-    0% { opacity: 0.4; transform: translateX(20px) scale(0.96); filter: blur(1.2px); }
-    100% { opacity: 1; transform: translateX(0) scale(1.015); filter: blur(0px); }
-}
-@keyframes axioLrcCinematicIn {
-    0% { opacity: 0.3; transform: translateY(8px) scale(0.91); filter: blur(3.2px); }
-    100% { opacity: 1; transform: translateY(0) scale(1.025); filter: blur(0px); }
-}
-
+/* Line Transition Animation Styles (Mobile & Fallback Renderer - pure CSS transitions, zero teleport jerk) */
 :root[data-lyrics-transition="spring"] .lyric-line {
-    transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.44s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.36s ease !important;
+    transform: scale(0.95) !important;
+    transition: opacity 0.34s ease, transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.34s ease !important;
 }
 :root[data-lyrics-transition="spring"] .lyric-line.active-line {
-    animation: axioLrcSpringIn 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    transform: translateY(-2px) scale(1.035) !important;
 }
 
 :root[data-lyrics-transition="slide"] .lyric-line {
-    transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.44s cubic-bezier(0.16, 1, 0.3, 1), filter 0.42s ease !important;
+    transform: translateX(0px) scale(0.95) !important;
+    transition: opacity 0.38s ease, transform 0.48s cubic-bezier(0.16, 1, 0.3, 1), filter 0.38s ease !important;
 }
 :root[data-lyrics-transition="slide"] .lyric-line.active-line {
-    animation: axioLrcSlideIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    transform: translateX(14px) scale(1.02) !important;
 }
 
 :root[data-lyrics-transition="cinematic"] .lyric-line {
     opacity: 0.28 !important;
     filter: blur(3.4px) !important;
-    transform: scale(0.94) !important;
-    transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), filter 0.68s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transform: scale(0.92) !important;
+    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 :root[data-lyrics-transition="cinematic"] .lyric-line.active-line {
-    animation: axioLrcCinematicIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    opacity: 1 !important;
+    filter: blur(0px) !important;
+    transform: scale(1.035) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
+    :root[data-lyrics-transition] .lyric-line,
     :root[data-lyrics-transition] .lyric-line.active-line {
-        animation: none !important;
+        transition: none !important;
+        transform: none !important;
     }
 }
 
@@ -13655,19 +13647,30 @@ body.white-poster-scrim #player-screen::before {
     #player-screen.mobile-queue-active #player-cast-btn {
         display: none !important;
     }
+    :root[data-lyrics-transition="spring"] #player-screen.mobile-lyrics-active .lyric-line {
+        transform: scale(0.95) !important;
+        transition: opacity 0.3s ease, transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    }
     :root[data-lyrics-transition="spring"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
-        animation: axioLrcSpringIn 0.48s cubic-bezier(0.34, 1.56, 0.64, 1) forwards !important;
+        transform: translateY(-2px) scale(1.03) !important;
+    }
+    :root[data-lyrics-transition="slide"] #player-screen.mobile-lyrics-active .lyric-line {
+        transform: translateX(0px) scale(0.95) !important;
+        transition: opacity 0.35s ease, transform 0.44s cubic-bezier(0.16, 1, 0.3, 1) !important;
     }
     :root[data-lyrics-transition="slide"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
-        animation: axioLrcSlideIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+        transform: translateX(10px) scale(1.015) !important;
     }
     :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line {
         opacity: 0.24 !important;
         filter: blur(2.6px) !important;
+        transform: scale(0.93) !important;
         transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), filter 0.6s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
     :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
-        animation: axioLrcCinematicIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+        opacity: 1 !important;
+        filter: blur(0px) !important;
+        transform: scale(1.025) !important;
     }
 }
 
