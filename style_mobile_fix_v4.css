@@ -8688,6 +8688,19 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     }
 }
 
+.lyric-words-row {
+    display: block;
+}
+
+.lyric-bg-words-row {
+    display: block;
+    font-size: 0.72em !important;
+    font-weight: 500 !important;
+    line-height: 1.32 !important;
+    margin-top: 0.16em !important;
+    opacity: 0.84;
+}
+
 /* Line Transition Animation Styles (Mobile & Fallback Renderer) */
 @keyframes axioLrcSpringIn {
     0% { opacity: 0.45; transform: translateY(10px) scale(0.93); filter: blur(1.5px); }

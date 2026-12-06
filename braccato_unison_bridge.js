@@ -82,7 +82,23 @@ blyrics-letter-wave = true;
 }
 
 .blyrics-background-lyric {
-	font-size: 0.88em;
+	font-size: 0.72em;
+	font-weight: 500;
+}
+
+.blyrics--line > .blyrics-background-line {
+	margin-top: 0.14em;
+	line-height: 1.32;
+	opacity: 0.86;
+	transition: opacity 0.25s ease;
+}
+
+.blyrics--line.blyrics--active > .blyrics-background-line {
+	opacity: 0.96;
+}
+
+.blyrics--line > .blyrics-line-main:has(> .blyrics-bidi-run:empty) {
+	display: none;
 }
 
 .blyrics-container > div {
@@ -369,13 +385,32 @@ function toBraccatoLyrics(lyricsData, lyricsType) {
                 const wStart = Number(w.start ?? w.time ?? startS);
                 const wEnd = Number(w.end ?? (wStart + 0.45));
                 const wText = String(w.text ?? w.word ?? "");
-                const needsSpace = w.spaceAfter !== false && wIdx < rawWords.length - 1;
-                return {
+                const sameStreamNext = wIdx < rawWords.length - 1 && Boolean(rawWords[wIdx + 1]?.isBackground) === Boolean(w.isBackground);
+                const needsSpace = w.spaceAfter !== false && sameStreamNext;
+                const part = {
                     startTimeMs: Math.max(0, Math.round(wStart * 1000)),
                     durationMs: Math.max(120, Math.round(Math.max(0.12, wEnd - wStart) * 1000)),
                     words: needsSpace && !/\s$/.test(wText) ? wText + " " : wText,
                 };
+                if (w.isBackground) {
+                    part.isBackground = true;
+                    part.backgroundGroup = Number.isFinite(w.backgroundGroup) ? w.backgroundGroup : 0;
+                }
+                return part;
             });
+        } else {
+            const rawLineTxt = String(line.text || "").trim();
+            const trailingBgMatch = rawLineTxt.match(/^(.*?\S)\s+(\([^()]+\))$/);
+            if (trailingBgMatch) {
+                parts = [
+                    { startTimeMs, durationMs: 0, words: trailingBgMatch[1] },
+                    { startTimeMs, durationMs: 0, words: trailingBgMatch[2], isBackground: true, backgroundGroup: 0 },
+                ];
+            } else if (/^\([^()]+\)$/.test(rawLineTxt)) {
+                parts = [
+                    { startTimeMs, durationMs: 0, words: rawLineTxt, isBackground: true, backgroundGroup: 0 },
+                ];
+            }
         }
 
         const item = {
@@ -384,6 +419,9 @@ function toBraccatoLyrics(lyricsData, lyricsType) {
             words: String(line.text || ""),
             isInstrumental: false,
         };
+        if (line.agent) {
+            item.agent = String(line.agent);
+        }
         if (parts && parts.length > 0) {
             item.parts = parts;
         }

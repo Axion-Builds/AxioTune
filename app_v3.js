@@ -4341,27 +4341,7 @@ function onPlayerStateChange(event) {
             if ((src.type === 'word_synced' || src.type === 'line_synced') && src.lines && src.lines.length > 0) {
                 window._currentPlainTextLyrics = '';
                 const isWordType = src.type === 'word_synced';
-                lyricsData = src.lines.map((l, lineIdx, lineArr) => {
-                    const nextLineTime = (lineIdx + 1 < lineArr.length) ? lineArr[lineIdx + 1].time : (l.time + 3.5);
-                    const resolvedEnd = (l.end && l.end > l.time) ? l.end : nextLineTime;
-                    const hasWords = isWordType && Array.isArray(l.words) && l.words.length > 0;
-                    return {
-                        start: l.time,
-                        end: resolvedEnd,
-                        text: l.text || '',
-                        translation: l.translation || '',
-                        romanization: l.romanization || '',
-                        isInstrumental: !!l.isInstrumental,
-                        words: hasWords ? l.words.map((w, idx, arr) => {
-                            const wStart = w.time || w.start || 0;
-                            let nextTime = (w.end && w.end > wStart)
-                                ? w.end
-                                : ((idx + 1 < arr.length) ? arr[idx + 1].time : (wStart + 0.48));
-                            if (nextTime <= wStart) nextTime = wStart + 0.3;
-                            return { text: w.word || w.text || '', start: wStart, end: nextTime, spaceAfter: w.spaceAfter !== false };
-                        }) : []
-                    };
-                });
+                lyricsData = normalizeLyricsApiLines(src.lines, isWordType);
 
                 if ((window._lyricsTranslationEnabled || window._lyricsRomanizationEnabled) && lyricsData.length > 0) {
                     await window.fetchTranslationsForLines(lyricsData);
@@ -4558,6 +4538,43 @@ function onPlayerStateChange(event) {
         // Self-initialize Better-Lyrics dock listeners
         try { window.initBetterLyricsDock(); } catch(e) {}
 
+        function normalizeLyricsApiLines(apiLines, isWordType) {
+            if (!Array.isArray(apiLines)) return [];
+            return apiLines.map((l, lineIdx, lineArr) => {
+                const nextLineTime = (lineIdx + 1 < lineArr.length) ? lineArr[lineIdx + 1].time : (l.time + 3.5);
+                const resolvedEnd = (l.end && l.end > l.time) ? l.end : nextLineTime;
+                const hasWords = isWordType && Array.isArray(l.words) && l.words.length > 0;
+                const mapped = {
+                    start: l.time,
+                    end: resolvedEnd,
+                    text: l.text || '',
+                    translation: l.translation || '',
+                    romanization: l.romanization || '',
+                    isInstrumental: !!l.isInstrumental,
+                    words: hasWords ? l.words.map((w, idx, arr) => {
+                        const wStart = w.time || w.start || 0;
+                        let nextTime = (w.end && w.end > wStart)
+                            ? w.end
+                            : ((idx + 1 < arr.length) ? arr[idx + 1].time : (wStart + 0.48));
+                        if (nextTime <= wStart) nextTime = wStart + 0.3;
+                        const item = {
+                            text: w.word || w.text || '',
+                            start: wStart,
+                            end: nextTime,
+                            spaceAfter: w.spaceAfter !== false
+                        };
+                        if (w.isBackground) {
+                            item.isBackground = true;
+                            item.backgroundGroup = Number.isFinite(w.backgroundGroup) ? w.backgroundGroup : 0;
+                        }
+                        return item;
+                    }) : []
+                };
+                if (l.agent) mapped.agent = l.agent;
+                return mapped;
+            });
+        }
+
         // — Background Tasks for Queue Playback (Asynchronous to prevent autoplay blocks) —
         async function fetchLyricsForQueueSong(title, artist, videoId) {
             try {
@@ -4630,27 +4647,7 @@ function onPlayerStateChange(event) {
                                 lyricsType = ytData.type;
                                 window._currentPlainTextLyrics = '';
                                 const isWordType = ytData.type === 'word_synced';
-                                fetchedLines = ytData.lines.map((l, lineIdx, lineArr) => {
-                                    const nextLineTime = (lineIdx + 1 < lineArr.length) ? lineArr[lineIdx + 1].time : (l.time + 3.5);
-                                    const resolvedEnd = (l.end && l.end > l.time) ? l.end : nextLineTime;
-                                    const hasWords = isWordType && Array.isArray(l.words) && l.words.length > 0;
-                                    return {
-                                        start: l.time,
-                                        end: resolvedEnd,
-                                        text: l.text || '',
-                                        translation: l.translation || '',
-                                        romanization: l.romanization || '',
-                                        isInstrumental: !!l.isInstrumental,
-                                        words: hasWords ? l.words.map((w, idx, arr) => {
-                                            const wStart = w.time || w.start || 0;
-                                            let nextTime = (w.end && w.end > wStart)
-                                                ? w.end
-                                                : ((idx + 1 < arr.length) ? arr[idx + 1].time : (wStart + 0.48));
-                                            if (nextTime <= wStart) nextTime = wStart + 0.3;
-                                            return { text: w.word || w.text || '', start: wStart, end: nextTime, spaceAfter: w.spaceAfter !== false };
-                                        }) : []
-                                    };
-                                });
+                                fetchedLines = normalizeLyricsApiLines(ytData.lines, isWordType);
                             } else if (ytData.type === 'plain_text' && ytData.lyrics) {
                                 plainTextLyrics = ytData.lyrics;
                                 lyricsType = 'plain_text';
@@ -5518,30 +5515,49 @@ function onPlayerStateChange(event) {
                         lineDiv.appendChild(romSpan);
                     }
 
-                    // Unified Apple Music typography structure for all lines
-                    const wordsWrapper = document.createElement('span');
-                    wordsWrapper.className = 'lyric-words-row';
-
-                    const rawWords = (Array.isArray(line.words) && line.words.length > 0)
+                    // Unified Apple Music typography structure for main & background vocals
+                    let rawWords = (Array.isArray(line.words) && line.words.length > 0)
                         ? line.words
-                        : (line.text || '').split(/\s+/).filter(Boolean).map(w => ({ text: w, start: line.start, end: line.end }));
-
-                    rawWords.forEach((word, wIdx) => {
-                        const wordSpan = document.createElement('span');
-                        const joinNext = word.spaceAfter === false && wIdx < rawWords.length - 1;
-                        wordSpan.className = joinNext ? 'lyric-word is-joined-syl' : 'lyric-word';
-                        wordSpan.textContent = word.text;
-                        wordSpan.dataset.start = word.start;
-                        wordSpan.dataset.end = word.end;
-                        wordsWrapper.appendChild(wordSpan);
-                        if (!joinNext && wIdx < rawWords.length - 1) {
-                            wordsWrapper.appendChild(document.createTextNode(' '));
+                        : null;
+                    if (!rawWords) {
+                        const rawTxt = String(line.text || '').trim();
+                        const trailMatch = rawTxt.match(/^(.*?\S)\s+(\([^()]+\))$/);
+                        if (trailMatch) {
+                            rawWords = [
+                                ...trailMatch[1].split(/\s+/).filter(Boolean).map(w => ({ text: w, start: line.start, end: line.end })),
+                                ...trailMatch[2].split(/\s+/).filter(Boolean).map(w => ({ text: w, start: line.start, end: line.end, isBackground: true }))
+                            ];
+                        } else if (/^\([^()]+\)$/.test(rawTxt)) {
+                            rawWords = rawTxt.split(/\s+/).filter(Boolean).map(w => ({ text: w, start: line.start, end: line.end, isBackground: true }));
+                        } else {
+                            rawWords = rawTxt.split(/\s+/).filter(Boolean).map(w => ({ text: w, start: line.start, end: line.end }));
                         }
-                        const wData = { el: wordSpan, start: word.start, end: word.end, state: 'future', joinNext };
-                        wordElements.push(wData);
-                        lineWords.push(wData);
-                    });
-                    lineDiv.appendChild(wordsWrapper);
+                    }
+
+                    const appendWordRow = (rowWords, isBgRow) => {
+                        if (!rowWords.length) return;
+                        const row = document.createElement('span');
+                        row.className = isBgRow ? 'lyric-words-row lyric-bg-words-row' : 'lyric-words-row';
+                        rowWords.forEach((word, wIdx) => {
+                            const wordSpan = document.createElement('span');
+                            const joinNext = word.spaceAfter === false && wIdx < rowWords.length - 1;
+                            wordSpan.className = joinNext ? 'lyric-word is-joined-syl' : 'lyric-word';
+                            wordSpan.textContent = word.text;
+                            wordSpan.dataset.start = word.start;
+                            wordSpan.dataset.end = word.end;
+                            row.appendChild(wordSpan);
+                            if (!joinNext && wIdx < rowWords.length - 1) {
+                                row.appendChild(document.createTextNode(' '));
+                            }
+                            const wData = { el: wordSpan, start: word.start, end: word.end, state: 'future', joinNext };
+                            wordElements.push(wData);
+                            lineWords.push(wData);
+                        });
+                        lineDiv.appendChild(row);
+                    };
+
+                    appendWordRow(rawWords.filter(w => !w.isBackground), false);
+                    appendWordRow(rawWords.filter(w => w.isBackground), true);
 
                     // Optional Real-Time Translation subtitle on bottom
                     if (window._lyricsTranslationEnabled && line.translation) {

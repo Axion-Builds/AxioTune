@@ -1789,12 +1789,174 @@ def parse_time_str(t_str: str) -> float:
     except Exception:
         return 0.0
 
+import xml.etree.ElementTree as ET
+
+def _ttml_local_name(tag: str) -> str:
+    return tag.split("}", 1)[-1].lower() if tag else ""
+
+def _ttml_get_attr(el, name: str):
+    for k, v in el.attrib.items():
+        if _ttml_local_name(k) == name:
+            return v
+    return None
+
+def _tag_bracket_background_words(words: list):
+    """If no explicit x-bg tags exist, mark trailing (...) parenthetical words as background vocals."""
+    if not words or any(w.get("isBackground") for w in words):
+        return words
+    # Case 1: entire line wrapped in a single (...) pair with >= 1 words
+    joined = " ".join(w.get("word", "") for w in words).strip()
+    if joined.startswith("(") and joined.endswith(")") and joined.count("(") == 1 and joined.count(")") == 1:
+        for w in words:
+            w["isBackground"] = True
+            w["backgroundGroup"] = 0
+        return words
+    # Case 2: trailing (...) segment after main lyrics (e.g. "Main line (Oh, woah)")
+    last_idx = len(words) - 1
+    if words[last_idx].get("word", "").endswith(")"):
+        start_idx = None
+        for i in range(last_idx, 0, -1):
+            w_txt = words[i].get("word", "")
+            if ")" in w_txt and i < last_idx:
+                break
+            if w_txt.startswith("("):
+                start_idx = i
+                break
+        if start_idx is not None and start_idx > 0:
+            for i in range(start_idx, len(words)):
+                words[i]["isBackground"] = True
+                words[i]["backgroundGroup"] = 0
+    return words
+
 def parse_ttml_lyrics(ttml_text: str):
-    """Parses Apple Music / Unison TTML into structured line and word objects with begin & end timings."""
+    """Parses Apple Music / Unison TTML into structured line and word objects with begin/end timings and x-bg background vocals."""
     if not ttml_text or '<tt' not in ttml_text.lower():
         return []
     lines = []
-    # Match <p ...begin="..."...> ... </p> preserving all attributes (e.g. end="...")
+
+    p_elements = []
+    try:
+        sanitized_xml = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', ttml_text)
+        root = ET.fromstring(sanitized_xml)
+        p_elements = [el for el in root.iter() if _ttml_local_name(el.tag) == "p"]
+    except Exception:
+        p_elements = []
+
+    if p_elements:
+        for p_el in p_elements:
+            b_str = _ttml_get_attr(p_el, "begin")
+            if not b_str:
+                continue
+            e_str = _ttml_get_attr(p_el, "end")
+            line_start = parse_time_str(b_str)
+            line_end = parse_time_str(e_str) if e_str else None
+            agent = _ttml_get_attr(p_el, "agent") or ""
+            p_role = (_ttml_get_attr(p_el, "role") or "").lower()
+            line_is_bg = (p_role == "x-bg")
+
+            raw_tokens = []
+            bg_counter = [0]
+
+            def walk(node, in_bg=False, bg_grp=None):
+                tag = _ttml_local_name(node.tag)
+                cur_bg = in_bg
+                cur_grp = bg_grp
+                if tag == "span":
+                    role = (_ttml_get_attr(node, "role") or "").lower()
+                    if role == "x-bg" and not in_bg:
+                        cur_bg = True
+                        cur_grp = bg_counter[0]
+                        bg_counter[0] += 1
+
+                has_span_child = any(_ttml_local_name(ch.tag) == "span" for ch in node)
+                if node.text:
+                    sb = _ttml_get_attr(node, "begin") if tag == "span" else None
+                    if sb and not has_span_child:
+                        w_clean = node.text.strip()
+                        if w_clean:
+                            se = _ttml_get_attr(node, "end")
+                            raw_tokens.append({
+                                "kind": "word",
+                                "word": w_clean,
+                                "time": parse_time_str(sb),
+                                "end_raw": parse_time_str(se) if se else None,
+                                "trailing_ws": bool(node.text[-1].isspace()),
+                                "isBackground": cur_bg,
+                                "backgroundGroup": cur_grp if cur_bg else None,
+                            })
+                    elif node.text.strip() == "" and raw_tokens:
+                        raw_tokens.append({"kind": "ws"})
+
+                for ch in node:
+                    walk(ch, cur_bg, cur_grp)
+                    if ch.tail and any(c.isspace() for c in ch.tail) and raw_tokens:
+                        raw_tokens.append({"kind": "ws"})
+
+            walk(p_el, in_bg=line_is_bg, bg_grp=0 if line_is_bg else None)
+
+            words = []
+            word_token_indices = [idx for idx, tk in enumerate(raw_tokens) if tk["kind"] == "word"]
+            for pos, tk_idx in enumerate(word_token_indices):
+                tk = raw_tokens[tk_idx]
+                next_tk_idx = word_token_indices[pos + 1] if pos + 1 < len(word_token_indices) else len(raw_tokens)
+                has_ws_between = any(raw_tokens[k]["kind"] == "ws" for k in range(tk_idx + 1, next_tk_idx))
+                next_is_different_stream = (
+                    pos + 1 < len(word_token_indices)
+                    and raw_tokens[word_token_indices[pos + 1]]["isBackground"] != tk["isBackground"]
+                )
+                w_obj = {
+                    "word": tk["word"],
+                    "time": tk["time"],
+                    "spaceAfter": tk["trailing_ws"] or has_ws_between or next_is_different_stream or (pos == len(word_token_indices) - 1),
+                }
+                if tk["end_raw"] is not None and tk["end_raw"] > tk["time"]:
+                    w_obj["end"] = tk["end_raw"]
+                if tk["isBackground"]:
+                    w_obj["isBackground"] = True
+                    w_obj["backgroundGroup"] = tk["backgroundGroup"] if tk["backgroundGroup"] is not None else 0
+                words.append(w_obj)
+
+            for i in range(len(words) - 1):
+                if not words[i]["spaceAfter"] and words[i + 1]["word"].startswith("("):
+                    words[i]["spaceAfter"] = True
+                if "end" not in words[i]:
+                    nxt = words[i + 1]["time"]
+                    words[i]["end"] = nxt if nxt > words[i]["time"] else round(words[i]["time"] + 0.4, 2)
+            if words and "end" not in words[-1]:
+                if line_end and line_end > words[-1]["time"]:
+                    words[-1]["end"] = line_end
+                else:
+                    words[-1]["end"] = round(words[-1]["time"] + 0.5, 2)
+
+            words = _tag_bracket_background_words(words)
+            if words:
+                parts_txt = []
+                for idx, w in enumerate(words):
+                    parts_txt.append(w["word"])
+                    if w.get("spaceAfter", True) and idx < len(words) - 1:
+                        parts_txt.append(" ")
+                clean_text = "".join(parts_txt).strip()
+            else:
+                clean_text = re.sub(r'\s+', ' ', "".join(p_el.itertext())).strip()
+            if not clean_text:
+                continue
+
+            line_obj = {
+                "time": line_start,
+                "text": clean_text,
+                "isInstrumental": False,
+                "words": words,
+            }
+            if agent:
+                line_obj["agent"] = agent
+            if line_end is not None and line_end > line_start:
+                line_obj["end"] = line_end
+            lines.append(line_obj)
+
+        if lines:
+            return lines
+
+    # Fallback regex path for malformed non-XML TTML fragments
     p_matches = re.findall(r'<p\b([^>]*)>(.*?)</p>', ttml_text, re.DOTALL | re.IGNORECASE)
 
     for p_attrs, content in p_matches:
@@ -1805,7 +1967,7 @@ def parse_ttml_lyrics(ttml_text: str):
         line_start = parse_time_str(b_m.group(1))
         line_end = parse_time_str(e_m.group(1)) if e_m else None
 
-        span_iter = list(re.finditer(r'<span\b([^>]*)>(.*?)</span>', content, re.DOTALL | re.IGNORECASE))
+        span_iter = list(re.finditer(r'<span\b([^>]*)>([^<]*)</span>', content, re.DOTALL | re.IGNORECASE))
         words = []
         clean_text = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', content)).strip()
         if not clean_text:
@@ -1818,7 +1980,7 @@ def parse_ttml_lyrics(ttml_text: str):
                 if not sb_m:
                     continue
                 se_m = re.search(r'\bend=["\']([^"\']+)["\']', s_attrs, re.IGNORECASE)
-                raw_inner = re.sub(r'<[^>]+>', '', m.group(2))
+                raw_inner = m.group(2)
                 w_clean = raw_inner.strip()
                 if not w_clean:
                     continue
@@ -1836,7 +1998,6 @@ def parse_ttml_lyrics(ttml_text: str):
                     w_obj["end"] = w_end
                 words.append(w_obj)
 
-        # Normalize word end fallbacks & ensure space before background '(' if missing
         for i in range(len(words) - 1):
             if not words[i]["spaceAfter"] and words[i + 1]["word"].startswith("("):
                 words[i]["spaceAfter"] = True
@@ -1849,6 +2010,7 @@ def parse_ttml_lyrics(ttml_text: str):
             else:
                 words[-1]["end"] = round(words[-1]["time"] + 0.5, 2)
 
+        words = _tag_bracket_background_words(words)
         line_obj = {
             "time": line_start,
             "text": clean_text,
@@ -2191,16 +2353,26 @@ async def fetch_lyricsplus_lyrics(title: str, artist: str, client: httpx.AsyncCl
                     words = []
                     if l_type == "word":
                         syls = item.get("syllabus", [])
+                        item_bg = bool((item.get("element") or {}).get("isBackground")) or (str((item.get("element") or {}).get("key") or "").lower() == "bg")
                         for s_idx, syl in enumerate(syls):
                             raw_txt = syl.get("text", "")
                             w_text = raw_txt.strip()
                             if w_text:
                                 has_space = bool(raw_txt and raw_txt[-1].isspace()) or (s_idx == len(syls) - 1)
-                                words.append({
+                                w_start = round(syl.get("time", 0) / 1000.0, 2)
+                                w_dur = (syl.get("duration") or 0) / 1000.0
+                                w_entry = {
                                     "word": w_text,
-                                    "time": round(syl.get("time", 0) / 1000.0, 2),
+                                    "time": w_start,
                                     "spaceAfter": has_space
-                                })
+                                }
+                                if w_dur > 0:
+                                    w_entry["end"] = round(w_start + w_dur, 2)
+                                if syl.get("isBackground") or item_bg:
+                                    w_entry["isBackground"] = True
+                                    w_entry["backgroundGroup"] = 0
+                                words.append(w_entry)
+                        words = _tag_bracket_background_words(words)
                     lines.append({
                         "time": start,
                         "text": item.get("text", "").strip(),
