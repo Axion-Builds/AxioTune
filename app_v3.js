@@ -4239,9 +4239,9 @@ function onPlayerStateChange(event) {
                         ? `<a href="${escapeHtml(src.submitter_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="View submitter on Unison" style="color:inherit;opacity:0.7;text-decoration:underline;font-size:11px;margin-left:4px;">Curator</a>`
                         : '';
                     item.innerHTML = `
-                        <span style="display:flex;align-items:center;gap:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                        <span style="display:flex;align-items:center;gap:7px;flex:1;min-width:0;overflow:hidden;white-space:nowrap;">
                             <span style="display:inline-flex;opacity:0.85;flex-shrink:0;">${iconSvg}</span>
-                            <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(src.name || src.provider || 'Source')}</span>
+                            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;">${escapeHtml(src.name || src.provider || 'Source')}</span>
                             ${linkHtml}${curatorHtml}
                         </span>
                         <span class="source-item-tag ${src.type || ''}">${tag}</span>

@@ -2027,19 +2027,31 @@
             height: 34px;
             padding: 0 10px;
             gap: 4px;
-            background: rgba(14, 16, 24, 0.84);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-top: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(16, 18, 26, 0.48);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-top: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 9999px;
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-            transition: background-color 0.24s ease, border-color 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+            opacity: 0.42;
+            transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                        background-color 0.28s ease,
+                        border-color 0.28s ease,
+                        box-shadow 0.28s ease;
             user-select: none;
             overflow: visible;
             white-space: nowrap;
             box-sizing: border-box;
-            will-change: transform, opacity;
+        }
+
+        /* Invisible hover buffer under the dock so cursor near bottom edge never flickers */
+        .lyrics-floating-dock::before {
+            content: '';
+            position: absolute;
+            inset: -8px -6px -10px -6px;
+            z-index: -1;
+            border-radius: 9999px;
         }
 
         .lyrics-floating-dock.hidden {
@@ -2048,14 +2060,16 @@
             transform: translateY(10px) scale(0.95);
         }
 
-        /* ── HOVER & EXPANDED STATE (GPU-smooth reveal without backdrop re-thrash) ── */
+        /* ── HOVER & EXPANDED STATE (Sharp clarity on hover, zero vertical jump!) ── */
         .lyrics-floating-dock:hover,
         .lyrics-floating-dock.is-expanded {
-            background: rgba(20, 23, 34, 0.92);
-            border-color: rgba(255, 255, 255, 0.26);
-            border-top-color: rgba(255, 255, 255, 0.44);
-            transform: translateY(-1px);
-            padding: 0 8px;
+            opacity: 1;
+            background: rgba(18, 21, 32, 0.9);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border-color: rgba(255, 255, 255, 0.3);
+            border-top-color: rgba(255, 255, 255, 0.5);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.28);
         }
 
         /* Collapsible elements by default (contracted when idle) */
@@ -2067,10 +2081,10 @@
             padding: 0 !important;
             overflow: hidden !important;
             border-width: 0 !important;
-            transform: translateX(6px) scale(0.9);
-            transition: max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-                        opacity 0.22s ease,
-                        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+            transform: translateX(8px) scale(0.88);
+            transition: max-width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.26s ease,
+                        transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
             white-space: nowrap;
             display: inline-flex;
             align-items: center;
@@ -2173,31 +2187,55 @@
             font-variant-numeric: tabular-nums;
         }
 
-        /* Source Popup Dropdown (Pure Apple Liquid Glass) */
+        /* Source Popup Dropdown (Pure Apple Liquid Glass, zero horizontal scrollbar) */
+        @keyframes axioSourceRowIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
         .lyrics-sources-popup {
             position: absolute;
             bottom: calc(100% + 10px);
             right: 0;
-            min-width: 230px;
-            max-width: 320px;
-            background: rgba(20, 22, 32, 0.92);
-            backdrop-filter: blur(36px) saturate(200%);
-            -webkit-backdrop-filter: blur(36px) saturate(200%);
+            width: 318px;
+            max-width: min(350px, 88vw);
+            background: rgba(16, 18, 28, 0.94);
+            backdrop-filter: blur(22px) saturate(165%);
+            -webkit-backdrop-filter: blur(22px) saturate(165%);
             border: 1px solid rgba(255, 255, 255, 0.18);
-            border-top: 1px solid rgba(255, 255, 255, 0.45);
+            border-top: 1px solid rgba(255, 255, 255, 0.38);
             border-radius: 18px;
-            box-shadow: 0 20px 48px -4px rgba(0, 0, 0, 0.75), 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+            box-shadow: 0 22px 52px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.22);
             padding: 8px;
             z-index: 200;
             transform-origin: bottom right;
-            transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+            box-sizing: border-box;
+        }
+        /* Hover bridge between pill and popup so cursor doesn't drop :hover over the 10px gap */
+        .lyrics-sources-popup::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -14px;
+            height: 14px;
         }
 
         .lyrics-sources-popup.hidden {
             opacity: 0 !important;
             pointer-events: none !important;
-            transform: translateY(8px) scale(0.95);
+            transform: translateY(10px) scale(0.95);
         }
+
+        .lyrics-sources-popup:not(.hidden) .source-item {
+            animation: axioSourceRowIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(1) { animation-delay: 0.02s; }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(2) { animation-delay: 0.04s; }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(3) { animation-delay: 0.06s; }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(4) { animation-delay: 0.08s; }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(5) { animation-delay: 0.10s; }
+        .lyrics-sources-popup:not(.hidden) .source-item:nth-child(6) { animation-delay: 0.12s; }
 
         .sources-popup-header {
             font-size: 0.7rem;
@@ -2213,9 +2251,15 @@
         .sources-list {
             max-height: 220px;
             overflow-y: auto;
+            overflow-x: hidden !important;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
             display: flex;
             flex-direction: column;
             gap: 3px;
+        }
+        .sources-list::-webkit-scrollbar {
+            display: none;
         }
 
         .source-item {
@@ -2225,17 +2269,20 @@
             padding: 7px 9px;
             border-radius: 10px;
             cursor: pointer;
-            transition: all 0.16s ease;
+            transition: background-color 0.16s ease, color 0.16s ease;
             font-size: 0.8rem;
             color: rgba(255, 255, 255, 0.85);
             font-weight: 500;
             gap: 8px;
+            min-width: 0;
+            max-width: 100%;
+            overflow: hidden;
+            box-sizing: border-box;
         }
 
         .source-item:hover {
             background: rgba(255, 255, 255, 0.14);
             color: #ffffff;
-            transform: translateX(2px);
         }
 
         .source-item.active {
@@ -2253,6 +2300,7 @@
             color: rgba(255, 255, 255, 0.7);
             white-space: nowrap;
             font-weight: 600;
+            flex-shrink: 0;
         }
 
         .source-item-tag.word_synced {
