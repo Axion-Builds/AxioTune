@@ -34,7 +34,7 @@
 ---
 
 > [!IMPORTANT]
-> ### ⚠️ IMPORTANT - SETUP & SESSION INITIALIZATION ⚠️
+> ### ⚠️ IMPORTANT - SETUP & SESSION INITIALIZATION [QUICK 30 SEC]
 > 
 > 1. **Open the website** → You will see a **green pill**.
 > 2. **Press `CTRL` + `SHIFT` + `B`** → This will open your bookmarks bar. **Drag** that green pill into the bookmarks bar.
