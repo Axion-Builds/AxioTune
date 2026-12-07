@@ -2154,7 +2154,7 @@
                             <span class="footer-hifi-tag">HI-FI</span>
                         </div>
                         <p class="footer-brand-desc">
-                            Fast, privacy-respecting music streaming platform with lossless Opus audio, synchronized lyrics, dynamic liquid WebGL shaders, collaborative listening rooms, and zero ad popups.
+                            Fast, privacy-respecting music streaming platform with adaptive audio playback, synchronized lyrics, dynamic WebGL shaders, and zero ad popups.
                         </p>
                         <!-- Live Equalizer Soundwave Widget -->
                         <div class="footer-live-eq-wrap" id="footer-live-eq" title="Audiophile Spectrum Analyzer">
@@ -2208,7 +2208,7 @@
                                 <span>Visit GitHub Hub</span>
                             </a>
                             <button class="footer-surprise-btn" onclick="window.playSurpriseTrack()" title="Play a surprise curated hit!">
-                                <span>🎲 Surprise Discovery</span>
+                                <span>Surprise Discovery</span>
                             </button>
                         </div>
                         <div class="footer-copy-block">
@@ -2237,9 +2237,8 @@
                         Performance, privacy, and audiophile fidelity drive every release: instant stream resolution, adaptive WebM/Opus audio quality, offline-friendly caching, and real-time synchronized lyrics. We document changes publicly so listeners see how stability and memory usage improve over time.
                     </p>
                     <div class="footer-hero-badge">
-                        <span class="sparkle">✨</span>
                         <span class="badge-text">
-                            <strong>UI Designed, Workflow & Conceptualized by Adarsh</strong> • Coded & Built in Pair Programming with <span class="badge-ai">Antigravity AI (Google DeepMind)</span>
+                            <strong>UI Designed, Workflow &amp; Conceptualized by Adarsh</strong> • Coded &amp; Built in Pair Programming with <span class="badge-ai">Antigravity AI (Google DeepMind)</span>
                         </span>
                     </div>
                 </div>
@@ -3148,16 +3147,9 @@
             <!-- Results Grid -->
             <div id="search-results-body">
                 <div id="search-loading-state" class="sr-loading">
-                    <div class="terminal-loader">
-                        <div class="terminal-header">
-                            <div class="terminal-title">Status</div>
-                            <div class="terminal-controls">
-                                <div class="control close"></div>
-                                <div class="control minimize"></div>
-                                <div class="control maximize"></div>
-                            </div>
-                        </div>
-                        <div class="text">Loading...</div>
+                    <div class="axio-glass-loader">
+                        <span class="axio-glass-spinner"></span>
+                        <span class="axio-glass-loader-text">Searching...</span>
                     </div>
                 </div>
                 <div id="search-results-content"></div>
@@ -3233,7 +3225,7 @@
                         <div class="settings-row">
                             <div class="settings-row-left">
                                 <div class="settings-row-label">Sleep Timer</div>
-                                <div class="settings-row-desc" id="sleep-timer-display">Off</div>
+                                <div class="settings-row-desc" id="sleep-timer-display">Auto-pause countdown</div>
                             </div>
                             <div style="display:flex;gap:8px;align-items:center;">
                                 <select class="settings-select" id="sleep-timer-select">
@@ -3263,12 +3255,12 @@
                             </div>
                             <div class="color-swatches" id="accent-swatches">
                                 <div class="color-swatch active" style="background:#ffffff" data-color="#ffffff" data-rgb="255,255,255" title="Pure White"></div>
-                                <div class="color-swatch" style="background:#e2e8f0" data-color="#e2e8f0" data-rgb="226,232,240" title="Platinum Silver"></div>
-                                <div class="color-swatch" style="background:#cbd5e1" data-color="#cbd5e1" data-rgb="203,213,225" title="Titanium Frost"></div>
-                                <div class="color-swatch" style="background:#f5f5f4" data-color="#f5f5f4" data-rgb="245,245,244" title="Alabaster"></div>
+                                <div class="color-swatch" style="background:#ff375f" data-color="#ff375f" data-rgb="255,55,95" title="Apple Rose"></div>
+                                <div class="color-swatch" style="background:#ff9f0a" data-color="#ff9f0a" data-rgb="255,159,10" title="Warm Amber"></div>
+                                <div class="color-swatch" style="background:#32ade6" data-color="#32ade6" data-rgb="50,173,230" title="Sky Mist"></div>
+                                <div class="color-swatch" style="background:#30d158" data-color="#30d158" data-rgb="48,209,88" title="Mint"></div>
+                                <div class="color-swatch" style="background:#5e5ce6" data-color="#5e5ce6" data-rgb="94,92,230" title="Indigo"></div>
                                 <div class="color-swatch" style="background:#94a3b8" data-color="#94a3b8" data-rgb="148,163,184" title="Steel Slate"></div>
-                                <div class="color-swatch" style="background:#64748b" data-color="#64748b" data-rgb="100,116,139" title="Muted Graphite"></div>
-                                <div class="color-swatch" style="background:#475569" data-color="#475569" data-rgb="71,85,105" title="Smoked Chrome"></div>
                                 <div class="color-swatch custom-color-swatch" id="custom-accent-swatch" title="Custom Color Picker">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
                                     <input type="color" id="custom-accent-picker" value="#ffffff" title="Pick custom color">
@@ -3781,8 +3773,8 @@
         </button>
     </nav>
 
-    <script src="braccato_unison_bundle.js?v=11"></script>
-    <script src="app_v3.js?v=351"></script>
+    <script src="braccato_unison_bundle.js?v=12"></script>
+    <script src="app_v3.js?v=352"></script>
     <script src="desktop_stacks.js?v=5" defer></script>
     <script src="mobile_stacks.js?v=11" defer></script>
     <script>

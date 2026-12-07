@@ -3,8 +3,8 @@ window.onunhandledrejection = function(event) { console.error('Promise Rejection
 window._localNetworkIp = null;
 fetch('/api/ip').then(r => r.json()).then(data => { window._localNetworkIp = data.ip; }).catch(() => {});
 
-// 📟 Retro Terminal Loader HTML (ugly-bullfrog-62 by jeremyssocial)
-const TERMINAL_LOADER_HTML = `<div class="terminal-loader"><div class="terminal-header"><div class="terminal-title">Status</div><div class="terminal-controls"><div class="control close"></div><div class="control minimize"></div><div class="control maximize"></div></div></div><div class="text">Loading...</div></div>`;
+// Liquid Glass Loader HTML
+const TERMINAL_LOADER_HTML = `<div class="axio-glass-loader"><span class="axio-glass-spinner"></span><span class="axio-glass-loader-text">Loading...</span></div>`;
 
 /* ══════════════════════════════════════════════════════════════════
    AXIOTUNE WEBGL SHADER ENGINE — Powered by Official Kawarp (@kawarp/core)
@@ -1202,16 +1202,16 @@ function onPlayerStateChange(event) {
         };
 
         
-        // ── DYNAMIC DETERMINISTIC PLAYLIST ARTWORK & GRADIENT ENGINE ──
+        // ── DYNAMIC DETERMINISTIC PLAYLIST ARTWORK & ATMOSPHERIC SURFACE ENGINE ──
         const PLAYLIST_GRADIENTS = [
-            { bg: 'linear-gradient(135deg, #FF416C, #FF4B2B)' }, // Coral Flame
-            { bg: 'linear-gradient(135deg, #8A2387, #E94057, #F27121)' }, // Berry Sunset
-            { bg: 'linear-gradient(135deg, #00c6ff, #0072ff)' }, // Azure Wave
-            { bg: 'linear-gradient(135deg, #11998e, #38ef7d)' }, // Emerald Forest
-            { bg: 'linear-gradient(135deg, #FC466B, #3F5EFB)' }, // Neon Violet
-            { bg: 'linear-gradient(135deg, #f12711, #f5af19)' }, // Solar Flare
-            { bg: 'linear-gradient(135deg, #654ea3, #eaafc8)' }, // Lavender Mist
-            { bg: 'linear-gradient(135deg, #00b09b, #96c93d)' }  // Fresh Mint
+            { bg: 'linear-gradient(145deg, #27222c 0%, #141219 100%)' }, // Smoked Obsidian
+            { bg: 'linear-gradient(145deg, #321d24 0%, #170d12 100%)' }, // Deep Rosewood
+            { bg: 'linear-gradient(145deg, #1b2736 0%, #0e141d 100%)' }, // Midnight Slate
+            { bg: 'linear-gradient(145deg, #1a2c27 0%, #0d1614 100%)' }, // Smoked Pine
+            { bg: 'linear-gradient(145deg, #252236 0%, #12111d 100%)' }, // Twilight Ink
+            { bg: 'linear-gradient(145deg, #2f251d 0%, #17120e 100%)' }, // Warm Espresso
+            { bg: 'linear-gradient(145deg, #27272c 0%, #131317 100%)' }, // Graphite Titanium
+            { bg: 'linear-gradient(145deg, #1d292d 0%, #0e1518 100%)' }  // Nordic Mist
         ];
 
         function getPlaylistDeterministicGradient(seedStr) {
@@ -1237,8 +1237,10 @@ function onPlayerStateChange(event) {
 
         function getPlaylistFallbackHTML(seed, initial) {
             const grad = getPlaylistDeterministicGradient(seed);
-            const letter = initial || String(seed).trim().charAt(0).toUpperCase() || '♪';
-            return `<div style="width:100%;height:100%;background:${grad.bg};display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;border-radius:inherit;overflow:hidden;box-shadow:inset 0 0 40px rgba(0,0,0,0.25);"><div style="position:absolute;inset:0;background:radial-gradient(circle at 30% 20%, rgba(255,255,255,0.3) 0%, transparent 60%);"></div><svg viewBox="0 0 24 24" style="width:38%;height:38%;fill:#ffffff;opacity:0.92;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.3));margin-bottom:4px;"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span style="font-size:1.15rem;font-weight:800;color:#ffffff;letter-spacing:1px;text-transform:uppercase;opacity:0.95;text-shadow:0 2px 6px rgba(0,0,0,0.4);">${letter}</span></div>`;
+            const safeLetter = typeof escapeHtml === 'function'
+                ? escapeHtml((initial || String(seed).trim().charAt(0) || 'P').toUpperCase())
+                : ((initial || String(seed).trim().charAt(0) || 'P').toUpperCase());
+            return `<div style="width:100%;height:100%;background:${grad.bg};display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;border-radius:inherit;overflow:hidden;border:1px solid rgba(255,255,255,0.08);box-shadow:inset 0 1px 0 rgba(255,255,255,0.12),inset 0 -20px 40px rgba(0,0,0,0.45);"><div style="position:absolute;inset:0;background:radial-gradient(circle at 24% 18%, rgba(255,255,255,0.12) 0%, transparent 58%);pointer-events:none;"></div><svg viewBox="0 0 24 24" style="width:32%;height:32%;fill:rgba(255,255,255,0.86);margin-bottom:6px;"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span style="font-size:0.78rem;font-weight:700;color:rgba(255,255,255,0.62);letter-spacing:1.5px;text-transform:uppercase;">${safeLetter}</span></div>`;
         }
         window.getPlaylistFallbackHTML = getPlaylistFallbackHTML;
 
@@ -2797,7 +2799,7 @@ function onPlayerStateChange(event) {
             document.getElementById('sleep-timer-start-btn')?.addEventListener('click', () => {
                 clearInterval(sleepTimerInterval);
                 const mins = parseInt(document.getElementById('sleep-timer-select').value);
-                if (mins === 0) { document.getElementById('sleep-timer-display').textContent = 'Off'; return; }
+                if (mins === 0) { document.getElementById('sleep-timer-display').textContent = 'Auto-pause countdown'; return; }
                 let remaining = mins * 60;
                 const display = document.getElementById('sleep-timer-display');
                 sleepTimerInterval = setInterval(() => {
@@ -2809,7 +2811,7 @@ function onPlayerStateChange(event) {
                         // Fade out and pause
                         const fadeOut = setInterval(() => {
                             if (audioPlayer.volume > 0.05) { audioPlayer.volume = Math.max(0, audioPlayer.volume - 0.05); }
-                            else { audioPlayer.pause(); audioPlayer.volume = 1; clearInterval(fadeOut); display.textContent = 'Off'; }
+                            else { audioPlayer.pause(); audioPlayer.volume = 1; clearInterval(fadeOut); display.textContent = 'Auto-pause countdown'; }
                         }, 200);
                     }
                 }, 1000);
@@ -5949,7 +5951,7 @@ function onPlayerStateChange(event) {
                     cascade:   { stiffness: 58, damping: 15.25 },
                     spring:    { stiffness: 92, damping: 14.0 },
                     slide:     { stiffness: 68, damping: 16.5 },
-                    cinematic: { stiffness: 48, damping: 14.0 }
+                    cinematic: { stiffness: 28, damping: 11.2 }
                 };
                 const { stiffness, damping } = springPresets[appSettings?.lyricsTransition] || springPresets.cinematic;
                 const accel = diff * stiffness - scrollVelY * damping;

@@ -3489,33 +3489,28 @@
             }
         }
 
-        /* Keep old dense-card for other sections (Because You Listened etc) */
+        /* Keep balanced responsive grid on desktop so wide sections don't leave empty right voids */
         .dense-grid-container {
             display: grid;
-            grid-template-rows: repeat(4, 1fr);
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(280px, 350px);
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
             gap: 12px 16px;
-            padding: 10px 10px 40px 0;
-            overflow-x: auto;
-            scrollbar-width: none;
+            padding: 8px 4px 28px 0;
         }
 
         .dense-grid-container::-webkit-scrollbar { display: none; }
 
         .dense-card {
-            display: flex; align-items: center; gap: 15px; padding: 10px 12px;
-            border-radius: 12px; background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.05); cursor: pointer;
-            transition: background 0.25s, transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+            display: flex; align-items: center; gap: 14px; padding: 10px 12px;
+            border-radius: 14px; background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer;
+            transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
             min-width: 0;
         }
 
         .dense-card:hover {
-            background: rgba(255, 255, 255, 0.1);
-            transform: scale(1.01) translateX(6px);
-
-            border-color: rgba(var(--accent-rgb), 0.35);
+            background: rgba(255, 255, 255, 0.09);
+            transform: translateY(-2px);
+            border-color: rgba(255, 255, 255, 0.18);
         }
 
         .dense-card-cover {
@@ -3880,8 +3875,8 @@ body.offline-mode .offline-hide {
 
         /* Sleep Timer Display */
         #sleep-timer-display {
-            font-size: 0.75rem; color: var(--accent); font-weight: 600;
-            min-width: 60px; text-align: right;
+            font-size: 0.78rem; color: rgba(255, 255, 255, 0.55); font-weight: 500;
+            text-align: left; margin-top: 2px;
         }
 
         /* Apple Music Style Artist & Album Pages */
@@ -4753,28 +4748,33 @@ body.offline-mode .offline-hide {
         }
         .mood-chips-row::-webkit-scrollbar { display: none; }
         .mood-chip {
-            display: flex; align-items: center; gap: 8px;
-            padding: 10px 20px; border-radius: 30px; font-size: 0.88rem; font-weight: 700;
-            white-space: nowrap; cursor: pointer; border: 1px solid rgba(255,255,255,0.12);
-            background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.75);
-            font-family: inherit; transition: all 0.25s cubic-bezier(0.2,0.8,0.2,1);
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 9px 18px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
+            letter-spacing: -0.01em;
+            white-space: nowrap; cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.055);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            color: rgba(255, 255, 255, 0.82);
+            font-family: inherit;
+            transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, color 0.2s ease;
             flex-shrink: 0;
         }
-        .mood-chip:hover { transform: translateY(-3px) scale(1.05); color: white; }
+        .mood-chip:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.11);
+            border-color: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
         .mood-chip:active { transform: scale(0.97); }
         .mood-chip.loading { opacity: 0.6; pointer-events: none; }
-        .mood-chip[data-mood="Party"]      { background: rgba(255,71,109,0.15); border-color: rgba(255,71,109,0.35); }
-        .mood-chip[data-mood="Lofi Study"] { background: rgba(100,210,255,0.12); border-color: rgba(100,210,255,0.3); }
-        .mood-chip[data-mood="Workout"]    { background: rgba(255,159,10,0.15); border-color: rgba(255,159,10,0.35); }
-        .mood-chip[data-mood="Romantic"]   { background: rgba(191,90,242,0.15); border-color: rgba(191,90,242,0.35); }
-        .mood-chip[data-mood="Sad"]        { background: rgba(10,132,255,0.12); border-color: rgba(10,132,255,0.3); }
-        .mood-chip[data-mood="Chill"]      { background: rgba(48,209,88,0.12); border-color: rgba(48,209,88,0.3); }
-        .mood-chip[data-mood="Desi Hits"]  { background: rgba(255,214,10,0.12); border-color: rgba(255,214,10,0.3); }
-        .mood-chip[data-mood="Sleep"]      { background: rgba(100,100,200,0.12); border-color: rgba(100,100,200,0.3); }
         .mood-chip.active-mood {
-            color: white; transform: translateY(-3px);
-            box-shadow: 0 8px 20px rgba(var(--accent-rgb),0.4);
-            border-color: var(--accent); background: rgba(var(--accent-rgb),0.25);
+            color: #0b0d12;
+            background: #ffffff;
+            border-color: #ffffff;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+            transform: translateY(-1px);
         }
 
         /* ── IMPROVED PLAYLIST VIEW (Detail Modal) ── */
@@ -6674,85 +6674,51 @@ body.song-playing #ambient-wrapper {
   }
 }
 
-.terminal-loader {
-  border: 0.1em solid #333;
-  background-color: #1a1a1a;
-  color: #0f0;
-  font-family: "Courier New", Courier, monospace;
-  font-size: 1em;
-  padding: 1.5em 1em;
-  width: 12em;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  border-radius: 6px;
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
+.axio-glass-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.9rem;
+  font-weight: 500;
   margin: 0 auto;
 }
-
-.terminal-header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1.5em;
-  background-color: #2a2a2a;
-  border-top-left-radius: 6px;
-  border-top-right-radius: 6px;
-  padding: 0 0.5em;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.terminal-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-}
-
-.control {
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
+.axio-glass-spinner {
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  background-color: #777;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-top-color: rgba(255, 255, 255, 0.9);
+  animation: glassSpin 0.75s linear infinite;
+  flex-shrink: 0;
 }
-
-.control.close {
-  background-color: #e33;
+.axio-glass-loader-text {
+  font-size: 0.88rem;
+  letter-spacing: -0.01em;
 }
-
-.control.minimize {
-  background-color: #ee0;
+.terminal-loader {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.9rem;
+  margin: 0 auto;
 }
-
-.control.maximize {
-  background-color: #0b0;
-}
-
-.terminal-title {
-  line-height: 1.5em;
-  color: #eee;
-  font-size: 0.8em;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-weight: 600;
-}
-
+.terminal-header, .terminal-controls, .control { display: none; }
 .terminal-loader .text {
-  display: inline-block;
-  white-space: nowrap;
-  overflow: hidden;
-  border-right: 0.2em solid #0f0; /* Cursor */
-  animation:
-    typeAndDelete 4s steps(11) infinite,
-    blinkCursor 0.5s step-end infinite alternate;
-  margin-top: 1.2em;
-  font-size: 1.05em;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 1.2;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.84);
 }
 
 .loading-state-wrapper div, .loading-state-wrapper p {
@@ -8765,9 +8731,9 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
 
 :root[data-lyrics-transition="cinematic"] .lyric-line {
     opacity: 0.28 !important;
-    filter: blur(3.4px) !important;
-    transform: scale(0.94) !important;
-    transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.65s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    filter: blur(2.6px) !important;
+    transform: scale(0.95) !important;
+    transition: opacity 1.05s cubic-bezier(0.25, 0.1, 0.25, 1), transform 1.12s cubic-bezier(0.25, 0.1, 0.25, 1), filter 1.12s cubic-bezier(0.25, 0.1, 0.25, 1) !important;
 }
 :root[data-lyrics-transition="cinematic"] .lyric-line.active-line {
     opacity: 1 !important;
@@ -13755,10 +13721,10 @@ body.white-poster-scrim #player-screen::before {
         transform: translateX(10px) scale(1) !important;
     }
     :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line {
-        opacity: 0.24 !important;
-        filter: blur(2.6px) !important;
-        transform: scale(0.94) !important;
-        transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), filter 0.6s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        opacity: 0.26 !important;
+        filter: blur(2.4px) !important;
+        transform: scale(0.95) !important;
+        transition: opacity 1.05s cubic-bezier(0.25, 0.1, 0.25, 1), transform 1.12s cubic-bezier(0.25, 0.1, 0.25, 1), filter 1.12s cubic-bezier(0.25, 0.1, 0.25, 1) !important;
     }
     :root[data-lyrics-transition="cinematic"] #player-screen.mobile-lyrics-active .lyric-line.active-line {
         opacity: 1 !important;
