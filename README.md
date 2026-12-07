@@ -3,45 +3,42 @@
   <img src="logo.png?v=4" alt="AxioTune Logo" width="104" height="104" style="border-radius: 24px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);" />
 
   # AxioTune
-  ### The Audiophile Web Streaming Platform Engineered for Aesthetic & Performance
+  ### Open-Source Web Music Streaming Client Built for Speed & Visual Polish
 
   <p align="center">
-    <b>AxioTune</b> is a free, open-source web music streaming client with Apple Liquid Glass UI, real-time syllable-level karaoke lyrics, 3D vinyl engine, and Web Audio DSP studio.<br/>
-    <b>Apple Liquid Glass Architecture &middot; Syllable-Level Karaoke Sync &middot; 3D Vinyl Engine &middot; Web Audio DSP Studio</b>
+    <b>AxioTune</b> is a free, open-source web music streaming client with a Liquid Glass UI, word-by-word karaoke lyrics, animated WebGL background shaders, and offline track caching.<br/>
+    <b>Liquid Glass Interface &middot; Word-by-Word Synced Lyrics &middot; Kawarp WebGL Shaders &middot; Taste Personalization</b>
   </p>
 
   <p align="center">
     <a href="https://axiotune.onrender.com"><img src="https://img.shields.io/badge/Live_Demo-axiotune.onrender.com-2ea44f?style=flat-square&logo=render&logoColor=white" alt="Live Demo" /></a>
     <a href="https://github.com/Axion-Builds/AxioTune"><img src="https://img.shields.io/github/stars/Axion-Builds/AxioTune?style=flat-square&logo=github&color=333" alt="GitHub Stars" /></a>
-    <a href="https://github.com/Axion-Builds/AxioTune/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License" /></a>
     <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" /></a>
     <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" /></a>
   </p>
 
   <p align="center">
-    <a href="#about-axiotune">About</a> &bull;
+    <a href="#setup--first-visit">Setup</a> &bull;
     <a href="#screen-recordings--media">Screen Recordings</a> &bull;
     <a href="#core-features">Features</a> &bull;
-    <a href="#audio-dsp-pipeline">Audio DSP</a> &bull;
-    <a href="#lyrics-engine">Lyrics Engine</a> &bull;
-    <a href="#architecture">Architecture</a> &bull;
+    <a href="#tech-stack">Tech Stack</a> &bull;
     <a href="#quickstart">Quickstart</a> &bull;
-    <a href="#keyboard-shortcuts">Shortcuts</a>
+    <a href="#running-with-docker">Docker</a> &bull;
+    <a href="#keyboard-shortcuts">Shortcuts</a> &bull;
+    <a href="#deployment-notes">Deployment</a>
   </p>
 
 </div>
 
 ---
 
+## Setup & First Visit
+
 > [!IMPORTANT]
-> ### ⚠️ IMPORTANT - SETUP & SESSION INITIALIZATION [QUICK 30 SEC]
-> 
-> 1. **Open the website** → You will see a **green pill**.
-> 2. **Press `CTRL` + `SHIFT` + `B`** → This will open your bookmarks bar. **Drag** that green pill into the bookmarks bar.
-> 3. **Open YouTube Music** in a new tab → **Click** on the saved green pill bookmark.
-
-  ⚠️WE DONT ASK FOR PASSWORDS , THIS IS ONLY FOR QUEUE AND SONGS RECCOMENDATIONS - Its not login.
-
+> When opening AxioTune for the first time (including Incognito windows), you will be prompted to **Connect YouTube Music** (via desktop sign-in or the 1-click green **Sync YTM** bookmarklet pill) or **Continue as guest**, followed by an **artist & genre taste picker** to tailor your initial feed.
+>
+> 1. **Optional 1-Click YTM Sync** → Press `Ctrl` + `Shift` + `B` (`Cmd` + `Shift` + `B` on Mac) to show your Bookmarks Bar, drag the green **Sync YTM** pill there, open `music.youtube.com` logged in, and click the bookmark.
+> 2. **No password collection** → AxioTune never asks for your Google password; session cookies are only used to enable personalized YouTube Music queues, library playlists, and recommendations.
 
 ---
 
@@ -52,7 +49,7 @@
 <p align="center">
   <img src="assets/recordings/axiotune-home-coverflow.png" alt="AxioTune Desktop Interface & Cover Flow" width="100%" style="border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);" />
   <br />
-  <sub><em>Full desktop experience featuring the Apple-inspired seamless frosted top bar, 3D Quick Picks Cover Flow carousel, and ambient visualizer background.</em></sub>
+  <sub><em>Desktop Home experience featuring the frosted sticky header, Quick Picks 3D Cover Flow carousel, and adaptive Kawarp WebGL backdrop.</em></sub>
 </p>
 
 <br />
@@ -62,7 +59,7 @@
 <p align="center">
   <img src="assets/recordings/axiotune-ai-taste-mix.png" alt="AxioTune AI Taste Mix & Recommendations" width="100%" style="border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);" />
   <br />
-  <sub><em>Intelligent AI Taste Mix balanced across liked songs, top historical artists, and diverse discovery anchors.</em></sub>
+  <sub><em>Personalized Taste Mix and discovery feeds balanced across your onboarding picks, liked tracks, and listening history.</em></sub>
 </p>
 
 <br />
@@ -72,7 +69,7 @@
 <p align="center">
   <img src="assets/recordings/axiotune-curated-discovery.png" alt="AxioTune Curated Mood Collections & Throwbacks" width="100%" style="border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);" />
   <br />
-  <sub><em>Richly textured genre, era, and seasonal carousels with instant playback and dynamic ambient background matching.</em></sub>
+  <sub><em>Mood, era, and genre carousels with instant playback and dynamic album-art backdrop matching.</em></sub>
 </p>
 
 <br />
@@ -82,7 +79,7 @@
 <p align="center">
   <img src="assets/recordings/axiotune-library-playlists.png" alt="AxioTune Personal Library & Playlists" width="100%" style="border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);" />
   <br />
-  <sub><em>Comprehensive personal library with custom playlist creation, liked tracks collections, and local/cloud synchronization.</em></sub>
+  <sub><em>Personal library with custom playlists, liked songs, IndexedDB offline downloads, and optional YouTube Music playlist sync.</em></sub>
 </p>
 
 <br />
@@ -110,7 +107,7 @@
           <img src="assets/recordings/axiotune-lyrics-sync-demo.gif" alt="Syllable-Level Lyrics & Hover Dock Demo" width="100%" style="border-radius: 8px;" />
         </a>
         <br />
-        <sub><em>Real-time syllable karaoke vocal wipe and liquid glass dock. (<a href="https://raw.githubusercontent.com/Axion-Builds/AxioTune/main/assets/recordings/axiotune-lyrics-sync-demo.mp4">View Full MP4</a>)</em></sub>
+        <sub><em>Word-by-word karaoke sweep and floating Liquid Glass control dock. (<a href="https://raw.githubusercontent.com/Axion-Builds/AxioTune/main/assets/recordings/axiotune-lyrics-sync-demo.mp4">View Full MP4</a>)</em></sub>
       </td>
     </tr>
   </tbody>
@@ -120,23 +117,22 @@
 
 ## Core Features
 
-### 1. Liquid Glass Interface
-- **Dynamic Specular Optics**: Layered backdrop blurs (`backdrop-filter: blur(28px) saturate(190%)`), subtle border rim reflections, and multi-stop elevation shadows.
-- **Adaptive Canvas Engine**: Extracts dominant and accent colors from the active album cover to paint a smooth, moving GPU gradient backdrop.
-- **Fluid Spring Animations**: Micro-interactions and card transitions driven by `cubic-bezier(0.16, 1, 0.3, 1)` easing.
-- **Responsive Layout**: Adapts between a desktop split-view (player, lyrics, queue) and a focused mobile-optimized sheet interface.
+### 1. Liquid Glass Interface & Adaptive Backdrop
+- **Translucent Surface Architecture**: Layered backdrop blurs, subtle glass borders, and frosted top/mobile navigation bars.
+- **Kawarp WebGL Shader Canvas**: Extracts colors from active album artwork to render an animated fluid mesh gradient backdrop (`#webgl-shader-canvas`), plus animated Live Posters where available.
+- **3D Cover Flow & Dense Discovery Grids**: Hardware-accelerated horizontal Cover Flow for **Quick Picks** alongside 4-row dense song grids and hover vinyl-card carousels.
+- **Responsive Layout**: Dedicated desktop split-view (player, lyrics, queue) and mobile bottom navigation / player sheet layouts.
 
-### 2. Better-Lyrics Engine
-- **Syllable-Level Vocal Wipe**: Parses word-level timestamps (TTML and extended LRC) for left-to-right progressive karaoke fills.
-- **Hover-Expandable Control Dock**: A compact, floating Apple-style capsule dock that rests non-intrusively and smoothly expands on mouse hover to reveal version switchers, timing controls, and language tools.
-- **Multi-Provider Fallback**: Discovers and switches between available lyrics sources (LRCLIB, synchronized providers, plain text fallbacks).
-- **Millisecond Timing Offset**: Fine-tune lyric sync on the fly with `+0.1s` / `-0.1s` adjustment buttons to eliminate audio-display lag.
-- **Romanization & Translation**: One-click toggles for non-Latin script pronunciation and machine translation.
+### 2. Multi-Source Lyrics Engine
+- **Word-by-Word & Line-Synced Parsing**: Supports word-level TTML timestamps (`lrc.red`, `BetterLyrics`, `Unison`) as well as line-synced/plain LRC (`LyricsPlus`, `YouTube Music`, `LRCLIB`).
+- **Hover Control Dock & Source Switcher**: Floating bottom pill expands on hover with source selection popup, draggable provider priority modal, and active-line transitions (`Cinema`, `Cascade`, `Spring`, `Slide`) with configurable glow intensity.
+- **Live Sync Offset**: Fine-tune timing on the fly with `+0.1s` / `-0.1s` controls.
+- **Romanization & Translation**: One-click toggles via `/api/translate-lyrics` for non-Latin pronunciation and line-by-line translation.
 
-### 3. Interactive 3D Vinyl Turntable
-- **Realistic Turntable Physics**: Rotational inertia, acceleration/deceleration curves, and realistic vinyl surface specular shine.
-- **Stylus Tracking**: Animated tonearm that positions itself dynamically based on current track progress.
-
+### 3. Personalization, Offline Library & Focus Mode
+- **First-Visit Taste Onboarding**: Pick favorite artists (with live YTM artist search) and genres/vibes on first visit—or re-tune anytime from Settings—to populate Quick Picks and Home recommendations.
+- **Offline Audio Downloads**: Save tracks in-browser via **IndexedDB** for playback in the Library Downloads tab.
+- **Queue, History & Study Focus Screen**: Full queue management (Play Next, Add to Queue, Shuffle, Repeat off/all/one), listening history, SQLite-backed playlists, and a built-in Pomodoro / Focus timer dashboard.
 
 ---
 
@@ -144,12 +140,12 @@
 
 | Layer | Technologies | Purpose |
 | :--- | :--- | :--- |
-| **Backend** | Python 3.10+, FastAPI, Uvicorn | Async REST API, WebSocket party rooms, stream resolving |
-| **Audio Resolvers** | ytmusicapi, yt-dlp | Search indexing, album metadata, audio stream extraction |
-| **Lyrics Provider** | LRCLIB API, synced lyrics parser | Word-level TTML timestamps and line-synced LRC text |
-| **Frontend Core** | Vanilla HTML5, CSS3, ES2022 JavaScript | Lightweight client architecture without framework overhead |
-| **Graphics & DSP** | WebGL Canvas, Web Audio API | Ambient visualizer canvas, 3D spatializer, 8D orbital panner |
-| **Client Storage** | IndexedDB, Cache Storage API | Offline audio blob caching and local preferences storage |
+| **Backend** | Python 3.10+, FastAPI, Uvicorn, SQLite | Async REST API, SQLite library/focus storage (`music_db.sqlite`), cover cache, stream proxying |
+| **Audio Resolvers** | ytmusicapi, yt-dlp | Search, Home feeds, artist/album browsing, audio stream & download resolution |
+| **Lyrics Pipeline** | lrc.red, BetterLyrics, Unison, LyricsPlus, LRCLIB, YouTube Music | Word-level TTML parser, LRC sync, translation & romanization |
+| **Frontend Core** | Vanilla HTML5, CSS3, ES2022 JavaScript | Zero-framework responsive client UI |
+| **Graphics & Tactile Audio** | Kawarp WebGL Canvas, Web Audio API | Fluid album-art background mesh shaders and rotary dial tactile click synthesis |
+| **Client Storage** | IndexedDB, localStorage | Offline downloaded tracks, custom playlists, history, and UI/taste preferences |
 
 ---
 
@@ -157,7 +153,7 @@
 
 ### Prerequisites
 - Python 3.10 or higher
-- FFmpeg (recommended for audio stream processing)
+- FFmpeg (recommended for audio stream/download processing)
 - Git
 
 ### 1. Clone the Repository
@@ -210,13 +206,12 @@ Access the application at `http://localhost:10000`.
 | Shortcut | Action |
 | :--- | :--- |
 | <kbd>Space</kbd> | Play / Pause |
+| <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> | Previous / Next Track |
+| <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> | Volume Up / Down |
 | <kbd>L</kbd> | Toggle Synced Lyrics View |
-| <kbd>K</kbd> or <kbd>&rarr;</kbd> | Next Song |
-| <kbd>J</kbd> or <kbd>&larr;</kbd> | Previous Song / Restart Track |
-| <kbd>M</kbd> | Mute / Unmute Volume |
-| <kbd>F</kbd> | Toggle Fullscreen Mode |
-| <kbd>/</kbd> | Focus Search Bar |
-| <kbd>Esc</kbd> | Close Modal / Exit Fullscreen |
+| <kbd>Q</kbd> | Toggle Queue Panel |
+| <kbd>Ctrl</kbd> + <kbd>K</kbd> / <kbd>Cmd</kbd> + <kbd>K</kbd> | Focus Header Search Bar |
+| <kbd>Esc</kbd> | Close Track Context Menu / Add-to-Playlist Modal |
 
 ---
 
@@ -226,12 +221,10 @@ AxioTune is ready for containerized or platform deployments (Render, Railway, Fl
 
 - **Build Command**: `pip install -r requirements.txt`
 - **Start Command**: `python backend.py`
-- **Environment**: Set `PORT=10000` (or allow the platform to assign `$PORT`).
+- **Environment**: Set `PORT=10000` (or allow the platform to assign `$PORT`). Optionally set `YTM_COOKIE` for server-side catalog/radio playback while preserving per-browser login prompts.
 
 ---
 
-## License
+## Author
 
-This project is licensed under the [MIT License](LICENSE).
-<br />
 Developed by **Adarsh Shukla** ([Axion Builds](https://github.com/Axion-Builds)).
