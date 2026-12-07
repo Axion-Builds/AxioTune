@@ -902,6 +902,13 @@ async def search(q: str):
     raise HTTPException(status_code=404, detail="No results found")
 
 # --- OFFICIAL YOUTUBE STREAM EXTRACTOR ---
+_STREAM_CLIENT = httpx.AsyncClient(
+    follow_redirects=True,
+    timeout=httpx.Timeout(12.0, connect=5.0, read=None),
+    limits=httpx.Limits(max_keepalive_connections=20, max_connections=40),
+)
+
+
 @app.get("/api/stream")
 async def stream(id: str, refresh: bool = False, title: str = "", artist: str = ""):
     now = time.time()
@@ -927,7 +934,7 @@ async def stream(id: str, refresh: bool = False, title: str = "", artist: str = 
         'no_warnings': True,
         'nocheckcertificate': True,
         'socket_timeout': 8,
-        'extractor_args': {'youtube': {'player_client': ['android', 'ios']}},
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
     }
     try:
         if os.path.exists(AUTH_FILE):
@@ -944,6 +951,7 @@ async def stream(id: str, refresh: bool = False, title: str = "", artist: str = 
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(f"https://www.youtube.com/watch?v={target_id}", download=False)
                 abr = info.get('abr') or info.get('tbr') or 128
+                req_ua = (info.get('http_headers') or {}).get('User-Agent', '')
                 return {
                     "url": info['url'],
                     "quality": f"{int(abr)}kbps" if abr else "160kbps",
@@ -953,7 +961,8 @@ async def stream(id: str, refresh: bool = False, title: str = "", artist: str = 
                     "source": "youtube",
                     "requires_proxy": True,
                     "title": info.get('title', ''),
-                    "artist": info.get('uploader', '') or info.get('channel', '')
+                    "artist": info.get('uploader', '') or info.get('channel', ''),
+                    "_ua": req_ua,
                 }
         except Exception as e:
             print(f"[yt-dlp Error on {target_id}]: {type(e).__name__}: {str(e)[:200]}")
@@ -984,51 +993,51 @@ async def stream(id: str, refresh: bool = False, title: str = "", artist: str = 
             **yt_res,
             "cached_at": time.time()
         }
-        return yt_res
+        return {k: v for k, v in yt_res.items() if not k.startswith("_")}
 
     raise HTTPException(status_code=404, detail="YouTube stream extraction failed.")
 
 @app.get("/api/proxy_stream")
 async def proxy_stream(request: Request, url: str):
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
     range_header = request.headers.get("range")
     if range_header:
         headers["Range"] = range_header
-        
-    client = httpx.AsyncClient(follow_redirects=True, timeout=10.0)
-    req = client.build_request("GET", url, headers=headers)
-    
+
+    req = _STREAM_CLIENT.build_request("GET", url, headers=headers)
     try:
-        r = await client.send(req, stream=True)
+        r = await _STREAM_CLIENT.send(req, stream=True)
     except Exception as e:
-        await client.aclose()
-        raise HTTPException(status_code=500, detail=str(e))
-        
+        raise HTTPException(status_code=502, detail=str(e))
+
     response_headers = {}
+    content_type = "audio/mp4"
     for k, v in r.headers.items():
-        if k.lower() in ["content-type", "content-length", "content-range", "accept-ranges"]:
+        kl = k.lower()
+        if kl in ("content-type", "content-length", "content-range", "accept-ranges"):
             response_headers[k] = v
-            
+            if kl == "content-type":
+                content_type = v
+
     async def stream_generator():
         try:
             async for chunk in r.aiter_bytes(chunk_size=65536):
                 yield chunk
-        except (asyncio.CancelledError, httpx.RemoteProtocolError, httpx.LocalProtocolError):
-            pass # Client skipped song or disconnected; silent graceful exit
+        except (asyncio.CancelledError, httpx.RemoteProtocolError, httpx.LocalProtocolError, httpx.ReadTimeout, httpx.ReadError):
+            pass
         finally:
             try:
                 await r.aclose()
-                await client.aclose()
             except Exception:
                 pass
 
     return StreamingResponse(
-        stream_generator(), 
-        status_code=r.status_code, 
+        stream_generator(),
+        status_code=r.status_code,
         headers=response_headers,
-        media_type=response_headers.get("Content-Type", "audio/webm")
+        media_type=content_type,
     )
 
 
@@ -1761,11 +1770,18 @@ async def get_album(id: str):
 
 @app.get("/api/playlist")
 async def get_playlist(id: str):
+    cache_key = f"remote_pl_{id}"
+    now = time.time()
+    cached = API_CACHE.get(cache_key)
+    if cached and (now - cached["time"]) < API_CACHE_TTL:
+        return cached["data"]
     try:
         def fetch_pl():
             return ytmusic.get_playlist(id, limit=200)
         playlist = await asyncio.to_thread(fetch_pl)
-        return {"status": "success", "playlist": playlist}
+        payload = {"status": "success", "playlist": playlist}
+        API_CACHE[cache_key] = {"time": time.time(), "data": payload}
+        return payload
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -3318,50 +3334,87 @@ async def get_yt_playlist_tracks(playlist_id: str):
         return {"status": "success", **result}
     return {"status": "error", "message": "Could not load playlist."}
 
-@app.get("/api/download")
-async def download_song(id: str, title: str):
-    now = time.time()
-    stream_url = None
-    if id in STREAM_CACHE and now - STREAM_CACHE[id]["cached_at"] < STREAM_CACHE_TTL:
-        stream_url = STREAM_CACHE[id]["url"]
-    else:
-        ydl_opts = {
-            'format': 'bestaudio',
-            'quiet': True,
-            'no_warnings': True,
-            'socket_timeout': 8,
-        }
-        def get_url():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(f"https://music.youtube.com/watch?v={id}", download=False)
-                return info['url']
-        try:
-            stream_url = await asyncio.to_thread(get_url)
-        except Exception:
-            raise HTTPException(status_code=500, detail="Failed to extract stream")
-            
-    if not stream_url:
-        raise HTTPException(status_code=404, detail="URL not found")
+def _build_download_ydl_opts() -> Dict[str, Any]:
+    opts: Dict[str, Any] = {
+        'format': 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
+        'quiet': True,
+        'no_warnings': True,
+        'nocheckcertificate': True,
+        'socket_timeout': 8,
+        'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
+    }
+    try:
+        if os.path.exists(AUTH_FILE):
+            with open(AUTH_FILE, "r", encoding="utf-8") as f:
+                cookie_str = json.load(f).get("Cookie", "")
+                if cookie_str:
+                    opts['http_headers'] = {'Cookie': cookie_str}
+    except Exception:
+        pass
+    return opts
 
-    safe_title = "".join([c for c in title if c.isalpha() or c.isdigit() or c==' ']).rstrip()
-    if not safe_title: safe_title = "AxioTune_Download"
-    filename = f"{safe_title}.m4a"
+
+async def _resolve_download_target(id: str):
+    now = time.time()
+    cached = STREAM_CACHE.get(id)
+    if cached and (now - cached.get("cached_at", 0)) < STREAM_CACHE_TTL and cached.get("url"):
+        return cached["url"], cached.get("format_note") or "m4a"
+    ydl_opts = _build_download_ydl_opts()
+    def get_info():
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            return ydl.extract_info(f"https://www.youtube.com/watch?v={id}", download=False)
+    info = await asyncio.to_thread(get_info)
+    if not info or not info.get("url"):
+        raise HTTPException(status_code=404, detail="URL not found")
+    ext = info.get("ext") or "m4a"
+    return info["url"], ext
+
+
+async def _open_download_stream(stream_url: str, safe_title: str, ext: str):
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+    req = _STREAM_CLIENT.build_request("GET", stream_url, headers=headers)
+    r = await _STREAM_CLIENT.send(req, stream=True)
+    if r.status_code >= 400:
+        await r.aclose()
+        raise HTTPException(status_code=502, detail=f"Upstream media returned {r.status_code}")
+
+    content_type = f"audio/{'mp4' if ext == 'm4a' else ext}"
+    resp_headers: Dict[str, str] = {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{urllib.parse.quote(f'{safe_title}.{ext}')}",
+    }
+    for k, v in r.headers.items():
+        if k.lower() == "content-length":
+            resp_headers["Content-Length"] = v
+        elif k.lower() == "content-type" and v:
+            content_type = v
 
     async def fetch_and_stream():
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        }
-        async with httpx.AsyncClient(follow_redirects=True, headers=headers) as client:
-            async with client.stream("GET", stream_url) as response:
-                async for chunk in response.aiter_bytes(chunk_size=65536):
-                    yield chunk
+        try:
+            async for chunk in r.aiter_bytes(chunk_size=65536):
+                yield chunk
+        except (asyncio.CancelledError, httpx.RemoteProtocolError, httpx.LocalProtocolError, httpx.ReadTimeout, httpx.ReadError):
+            pass
+        finally:
+            try:
+                await r.aclose()
+            except Exception:
+                pass
 
-    encoded_filename = urllib.parse.quote(filename)
-    headers = {
-        "Content-Disposition": f"inline; filename*=UTF-8''{encoded_filename}",
-        "Content-Type": "audio/mp4"
-    }
-    return StreamingResponse(fetch_and_stream(), headers=headers)
+    return StreamingResponse(fetch_and_stream(), media_type=content_type, headers=resp_headers)
+
+
+@app.get("/api/download")
+async def download_song(id: str, title: str = "AxioTune_Track"):
+    try:
+        stream_url, ext = await _resolve_download_target(id)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to extract stream")
+    safe_title = "".join(c for c in title if c.isalnum() or c in " _-").strip() or "AxioTune_Track"
+    return await _open_download_stream(stream_url, safe_title, ext)
 
 class DBSong(BaseModel):
     video_id: Optional[str] = ""
@@ -3398,13 +3451,25 @@ def toggle_like(song: DBSong):
 def get_playlists():
     conn = get_db()
     pl_rows = conn.execute("SELECT * FROM playlists ORDER BY timestamp DESC").fetchall()
+    track_rows = conn.execute("SELECT * FROM playlist_tracks ORDER BY playlist_id ASC, position ASC").fetchall()
+    conn.close()
+
+    tracks_by_pl: Dict[Any, List[Dict[str, Any]]] = {}
+    for t in track_rows:
+        tracks_by_pl.setdefault(t['playlist_id'], []).append({
+            "id": t['video_id'],
+            "videoId": t['video_id'],
+            "title": t['title'],
+            "artist": t['artist'],
+            "cover": t['cover'],
+            "query": f"{t['title']} {t['artist']}",
+        })
+
     playlists = []
     for row in pl_rows:
         pl = dict(row)
-        tracks = conn.execute("SELECT * FROM playlist_tracks WHERE playlist_id = ? ORDER BY position ASC", (pl['id'],)).fetchall()
-        pl['songs'] = [{"id": t['video_id'], "videoId": t['video_id'], "title": t['title'], "artist": t['artist'], "cover": t['cover'], "query": f"{t['title']} {t['artist']}"} for t in tracks]
+        pl['songs'] = tracks_by_pl.get(pl['id'], [])
         playlists.append(pl)
-    conn.close()
     return {"status": "success", "playlists": playlists}
 
 @app.post("/api/library/playlists")
@@ -3582,52 +3647,14 @@ async def get_radio(mood: str):
 
 @app.get("/api/download_mp3")
 async def download_mp3(id: str, title: str = "Song"):
-    ydl_opts = {
-        'format': 'bestaudio[ext=webm][abr>=128]/bestaudio[ext=m4a][abr>=128]/bestaudio/best',
-        'quiet': True,
-        'no_warnings': True,
-        'socket_timeout': 8,
-    }
-    
     try:
-        if os.path.exists(AUTH_FILE):
-            with open(AUTH_FILE, "r", encoding="utf-8") as f:
-                auth_data = json.load(f)
-                cookie_str = auth_data.get("Cookie", "")
-                if cookie_str:
-                    ydl_opts['http_headers'] = {'Cookie': cookie_str}
-    except Exception:
-        pass
-        
-    loop = asyncio.get_running_loop()
-    try:
-        def fetch():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                return ydl.extract_info(f"https://www.youtube.com/watch?v={id}", download=False)
-        info = await loop.run_in_executor(executor, fetch)
-        url = info['url']
-        ext = info.get('ext', 'webm')
+        stream_url, ext = await _resolve_download_target(id)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-        
-    client = httpx.AsyncClient(timeout=httpx.Timeout(10.0, read=None))
-    req = client.build_request("GET", url)
-    r = await client.send(req, stream=True)
-    
-    async def stream_generator():
-        try:
-            async for chunk in r.aiter_bytes(chunk_size=65536):
-                yield chunk
-        finally:
-            await r.aclose()
-            await client.aclose()
-            
-    safe_title = "".join(c for c in title if c.isalnum() or c in " _-").strip()
-    return StreamingResponse(
-        stream_generator(), 
-        media_type=f"audio/{ext}",
-        headers={"Content-Disposition": f'attachment; filename="{safe_title}.{ext}"'}
-    )
+    safe_title = "".join(c for c in title if c.isalnum() or c in " _-").strip() or "AxioTune_Song"
+    return await _open_download_stream(stream_url, safe_title, ext)
 
 
 
@@ -3911,6 +3938,14 @@ def delete_focus_task(task_id: int):
     conn.close()
     return {"status": "deleted", "id": task_id}
 
+class MilestoneUpdate(BaseModel):
+    date_month: Optional[str] = "MAY"
+    date_day: Optional[str] = "24"
+    title: str
+    subtitle: Optional[str] = ""
+    avatar: Optional[str] = ""
+
+
 @app.post("/api/focus/active-task")
 def set_active_study_task(payload: ActiveTaskUpdate):
     """Update current active study task in Red Box."""
@@ -3923,12 +3958,14 @@ def set_active_study_task(payload: ActiveTaskUpdate):
             "UPDATE focus_milestones SET title = ?, subtitle = ? WHERE id = ?",
             (payload.title, f"{payload.subject} • {payload.time_desc}", row["id"])
         )
+    else:
+        c.execute(
+            "INSERT INTO focus_milestones (date_month, date_day, title, subtitle, avatar) VALUES (?, ?, ?, ?, ?)",
+            ("NOW", "--", payload.title, f"{payload.subject} • {payload.time_desc}", "")
+        )
     conn.commit()
     conn.close()
     return {"status": "ok", "active_task": payload.dict()}
-    conn.commit()
-    conn.close()
-    return {"status": "deleted", "id": meeting_id}
 
 @app.put("/api/focus/milestone")
 def update_focus_milestone(payload: MilestoneUpdate):

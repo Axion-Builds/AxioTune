@@ -228,13 +228,16 @@ const audioPlayer = {
     _mode: 'yt',
     _proxyDuration: 0,
     _realAudio: new Audio(),
+    _ytBufferTimer: null,
     initRealAudio: function() {
         if (this._realAudioInitialized) return;
         this._realAudioInitialized = true;
-        const events = ['play', 'pause', 'timeupdate', 'ended', 'waiting', 'playing'];
+        const events = ['play', 'pause', 'timeupdate', 'ended', 'waiting', 'playing', 'loadedmetadata', 'canplay', 'stalled', 'error'];
         events.forEach(e => {
             this._realAudio.addEventListener(e, () => {
                 if (this._mode === 'local') {
+                    this.readyState = this._realAudio.readyState || 0;
+                    this.error = this._realAudio.error || null;
                     if (e === 'play' || e === 'playing') this.paused = false;
                     if (e === 'pause' || e === 'ended') this.paused = true;
                     this.dispatchEvent(e);
@@ -282,6 +285,9 @@ const audioPlayer = {
     set src(val) {
         this.initRealAudio();
         this._src = val;
+        this.error = null;
+        this.readyState = 0;
+        if (this._ytBufferTimer) { clearTimeout(this._ytBufferTimer); this._ytBufferTimer = null; }
         
         if (!val) {
             try { this._realAudio.pause(); } catch(e){}
@@ -298,6 +304,7 @@ const audioPlayer = {
             } else if (ytPlayer && ytPlayer.pauseVideo) {
                 try { ytPlayer.pauseVideo(); } catch(e){}
             }
+            this._realAudio.preload = 'auto';
             this._realAudio.src = val;
             this._realAudio.load();
             this.paused = true;
@@ -357,12 +364,23 @@ const audioPlayer = {
 async function handleIframePlaybackError(vid, errorCode) {
     console.warn(`[YouTube IFrame] Error ${errorCode} on video ${vid}. Attempting high-speed stream fallback.`);
     if (!vid) return;
+    const savedTime = audioPlayer.currentTime || 0;
     try {
-        const res = await fetch(`/api/stream?id=${encodeURIComponent(vid)}`);
+        const res = await fetch(`/api/stream?id=${encodeURIComponent(vid)}&refresh=true`);
         if (res.ok) {
             const streamData = await res.json();
             if (streamData && streamData.url) {
-                audioPlayer.src = streamData.requires_proxy === false ? streamData.url : '/api/proxy_stream?url=' + encodeURIComponent(streamData.url);
+                const targetUrl = streamData.requires_proxy === false ? streamData.url : '/api/proxy_stream?url=' + encodeURIComponent(streamData.url);
+                if (savedTime > 2) {
+                    const seekOnce = () => {
+                        if (audioPlayer._mode === 'local' && audioPlayer._realAudio) {
+                            try { audioPlayer._realAudio.currentTime = savedTime; } catch(_) {}
+                        }
+                        audioPlayer._realAudio.removeEventListener('loadedmetadata', seekOnce);
+                    };
+                    audioPlayer._realAudio.addEventListener('loadedmetadata', seekOnce);
+                }
+                audioPlayer.src = targetUrl;
                 audioPlayer.play().catch(e => console.warn("Fallback play error:", e));
                 return;
             }
@@ -438,6 +456,7 @@ let timeupdateInterval = null;
 function onPlayerStateChange(event) {
     if (audioPlayer._mode !== 'yt') return;
     if (event.data == YT.PlayerState.PLAYING) {
+        if (audioPlayer._ytBufferTimer) { clearTimeout(audioPlayer._ytBufferTimer); audioPlayer._ytBufferTimer = null; }
         audioPlayer.paused = false;
         audioPlayer.readyState = 4;
         audioPlayer.dispatchEvent('play');
@@ -450,15 +469,24 @@ function onPlayerStateChange(event) {
             }
         }, 150);
     } else if (event.data == YT.PlayerState.PAUSED) {
+        if (audioPlayer._ytBufferTimer) { clearTimeout(audioPlayer._ytBufferTimer); audioPlayer._ytBufferTimer = null; }
         audioPlayer.paused = true;
         if (timeupdateInterval) { clearInterval(timeupdateInterval); timeupdateInterval = null; }
         audioPlayer.dispatchEvent('pause');
     } else if (event.data == YT.PlayerState.ENDED) {
+        if (audioPlayer._ytBufferTimer) { clearTimeout(audioPlayer._ytBufferTimer); audioPlayer._ytBufferTimer = null; }
         audioPlayer.paused = true;
         if (timeupdateInterval) { clearInterval(timeupdateInterval); timeupdateInterval = null; }
         audioPlayer.dispatchEvent('ended');
     } else if (event.data == YT.PlayerState.BUFFERING) {
-        audioPlayer.dispatchEvent('stalled');
+        audioPlayer.readyState = 2;
+        if (audioPlayer._ytBufferTimer) clearTimeout(audioPlayer._ytBufferTimer);
+        audioPlayer._ytBufferTimer = setTimeout(() => {
+            audioPlayer._ytBufferTimer = null;
+            if (audioPlayer._mode === 'yt' && typeof ytPlayer?.getPlayerState === 'function' && ytPlayer.getPlayerState() === YT.PlayerState.BUFFERING) {
+                audioPlayer.dispatchEvent('stalled');
+            }
+        }, 7000);
     }
 }
 // ------------------------------------------
@@ -545,6 +573,23 @@ function onPlayerStateChange(event) {
                 const request = store.getAll();
                 request.onsuccess = () => resolve(request.result || []);
                 request.onerror = () => reject(request.error);
+            });
+        }
+
+        // Fast single-track lookup without decoding every cached audio blob
+        async function getDownloadedSongById(id) {
+            if (!id) return null;
+            await dbPromise;
+            return new Promise((resolve) => {
+                try {
+                    const tx = db.transaction('downloads', 'readonly');
+                    const store = tx.objectStore('downloads');
+                    const request = store.get(id);
+                    request.onsuccess = () => resolve(request.result || null);
+                    request.onerror = () => resolve(null);
+                } catch (_) {
+                    resolve(null);
+                }
             });
         }
         
@@ -759,34 +804,63 @@ function onPlayerStateChange(event) {
             return getLikedSongs().some(s => s.title === title && s.artist === artist);
         }
 
-        async function downloadAndSaveSong(songMeta) {
+        async function downloadAndSaveSong(songMeta, triggerFileSave = false) {
             if(!songMeta || !songMeta.id) return;
+            const safeTitle = typeof escapeHtml === 'function' ? escapeHtml(songMeta.title || 'Track') : (songMeta.title || 'Track');
+            const cleanFileName = ((songMeta.title || 'AxioTune_Track').replace(/[\\/:*?"<>|]/g, '').trim() || 'AxioTune_Track') + '.m4a';
+            const progressContainer = document.getElementById('download-progress-container');
+            let progressEl = null;
             try {
-                const existing = await getDownloadedSongs();
-                if(existing.find(s => s.id === songMeta.id)) return; // Already saved
-                
-                // Add UI Progress Element
-                const progressContainer = document.getElementById('download-progress-container');
-                const progressEl = document.createElement('div');
-                progressEl.style.cssText = 'background:rgba(30,20,50,0.9);backdrop-filter:blur(10px);color:white;padding:10px 15px;border-radius:10px;font-size:0.9rem;border:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;gap:10px;';
-                progressEl.innerHTML = `<div class="spinner" style="width:16px;height:16px;border:2px solid rgba(255,255,255,0.2);border-top-color:var(--accent);border-radius:50%;animation:glassSpin 0.8s linear infinite;"></div> Downloading ${songMeta.title}...`;
+                const existing = await getDownloadedSongById(songMeta.id);
+                if (existing && existing.blob) {
+                    if (triggerFileSave) {
+                        const url = URL.createObjectURL(existing.blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = cleanFileName;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        setTimeout(() => URL.revokeObjectURL(url), 4000);
+                        showToast('Downloaded: ' + (songMeta.title || 'Track'));
+                    } else {
+                        showToast('Already saved offline: ' + (songMeta.title || 'Track'));
+                    }
+                    return;
+                }
+
+                progressEl = document.createElement('div');
+                progressEl.style.cssText = 'background:rgba(24,24,28,0.92);backdrop-filter:blur(12px);color:white;padding:10px 15px;border-radius:10px;font-size:0.9rem;border:1px solid rgba(255,255,255,0.14);display:flex;align-items:center;gap:10px;';
+                progressEl.innerHTML = `<div class="spinner" style="width:16px;height:16px;border:2px solid rgba(255,255,255,0.2);border-top-color:var(--accent);border-radius:50%;animation:glassSpin 0.8s linear infinite;"></div> Downloading ${safeTitle}...`;
                 if(progressContainer) progressContainer.appendChild(progressEl);
 
-                const res = await fetch(`/api/download?id=${songMeta.id}&title=${encodeURIComponent(songMeta.title)}`);
-                if(!res.ok) throw new Error("Download failed");
+                const res = await fetch(`/api/download?id=${encodeURIComponent(songMeta.id)}&title=${encodeURIComponent(songMeta.title || 'Track')}`);
+                if(!res.ok) throw new Error(`Download failed (${res.status})`);
                 const blob = await res.blob();
+                if (!blob || blob.size === 0) throw new Error("Empty download");
                 await saveDownloadedSong(songMeta, blob);
 
-                // Success State
-                progressEl.innerHTML = `<svg viewBox="0 0 24 24" style="fill:#4CAF50;width:18px;height:18px;"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Saved: ${songMeta.title}`;
-                setTimeout(() => progressEl.remove(), 3000);
+                if (triggerFileSave) {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = cleanFileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 4000);
+                }
 
+                if (progressEl) {
+                    progressEl.innerHTML = `<svg viewBox="0 0 24 24" style="fill:#30d158;width:18px;height:18px;"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Saved: ${safeTitle}`;
+                    setTimeout(() => progressEl.remove(), 3000);
+                }
             } catch (err) {
-                console.error("Auto-download failed:", err);
-                const progressContainer = document.getElementById('download-progress-container');
-                if (progressContainer && progressContainer.lastChild) {
-                    progressContainer.lastChild.innerHTML = `<svg viewBox="0 0 24 24" style="fill:#f44336;width:18px;height:18px;"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg> Failed: ${songMeta.title}`;
-                    setTimeout(() => progressContainer.lastChild.remove(), 4000);
+                console.error("Download failed:", err);
+                showToast('Download failed: ' + (songMeta.title || 'Track'));
+                if (progressEl) {
+                    progressEl.innerHTML = `<svg viewBox="0 0 24 24" style="fill:#ff453a;width:18px;height:18px;"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg> Failed: ${safeTitle}`;
+                    setTimeout(() => progressEl.remove(), 4000);
                 }
             }
         }
@@ -864,8 +938,7 @@ function onPlayerStateChange(event) {
         
         document.getElementById('download-btn')?.addEventListener('click', () => {
             if (!currentSongMeta || !currentSongMeta.id) return;
-            showToast('Starting Download...');
-            window.location.href = `/api/download?id=${currentSongMeta.id}&title=${encodeURIComponent(currentSongMeta.title)}`;
+            downloadAndSaveSong(currentSongMeta, true);
         });
 
         // ── ── ── SHUFFLE ── ── ──        // ── SHUFFLE ──
@@ -905,14 +978,22 @@ function onPlayerStateChange(event) {
         const repeatSVG_off = '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
         const repeatSVG_all = '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
         const repeatSVG_one = '<svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>';
-        repeatBtn?.addEventListener('click', () => {
+        window.cycleRepeatMode = function(e) {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
             repeatMode = (repeatMode + 1) % 3;
-            repeatBtn.classList.remove('active', 'repeat-one');
-            if (repeatMode === 0) { repeatBtn.innerHTML = repeatSVG_off; showToast('Repeat OFF'); }
-            else if (repeatMode === 1) { repeatBtn.classList.add('active'); repeatBtn.innerHTML = repeatSVG_all; showToast('Repeat ALL'); }
-            else { repeatBtn.classList.add('active', 'repeat-one'); repeatBtn.innerHTML = repeatSVG_one; showToast('Repeat ONE'); }
+            const btn = document.getElementById('repeat-btn');
+            if (btn) {
+                btn.classList.remove('active', 'repeat-one');
+                if (repeatMode === 0) btn.innerHTML = repeatSVG_off;
+                else if (repeatMode === 1) { btn.classList.add('active'); btn.innerHTML = repeatSVG_all; }
+                else { btn.classList.add('active', 'repeat-one'); btn.innerHTML = repeatSVG_one; }
+            }
+            if (repeatMode === 0) showToast('Repeat OFF');
+            else if (repeatMode === 1) showToast('Repeat ALL');
+            else showToast('Repeat ONE');
             if (typeof updateQueueControlsState === 'function') updateQueueControlsState();
-        });
+        };
+        repeatBtn?.addEventListener('click', window.cycleRepeatMode);
 
         // ── TOAST NOTIFICATION ──
         function showToast(msg) {
@@ -1079,6 +1160,8 @@ function onPlayerStateChange(event) {
                     queueList.length = 0;
                     liked.forEach(s => queueList.push({ title: s.title, artist: s.artist, cover: s.cover || '', videoId: s.videoId || s.id || '' }));
                     currentQueueIndex = idx;
+                    window._preserveQueue = true;
+                    renderQueue();
                     window._forceQueueSong = { videoId: vid, title: song.title, artist: song.artist, cover: coverUrl };
                     songSearchInput.value = `${song.title} ${song.artist}`.trim();
                     searchBtn.click();
@@ -1335,15 +1418,16 @@ function onPlayerStateChange(event) {
                 return;
             }
 
+            const artistFallback = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><circle cx="60" cy="60" r="60" fill="#222"/><circle cx="60" cy="48" r="18" fill="#666"/><path d="M28 102c4-18 16-26 32-26s28 8 32 26" fill="#666"/></svg>');
             const buildCard = (artist) => {
                 const coverUrl = artist.cover ? (artist.cover.startsWith('http') ? artist.cover : getCoverUrl(artist.name, artist.cover)) : getCoverUrl(artist.name, '');
                 const card = document.createElement('div');
                 card.className = 'lib-artist-card';
                 card.innerHTML = `
                     <div class="lib-artist-avatar-wrap">
-                        <img src="${coverUrl}" class="lib-artist-avatar" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'120\' height=\'120\' fill=\'%23555\'><circle cx=\'60\' cy=\'60\' r=\'60\' fill=\'%23222\'/><text x=\'50%\' y=\'55%\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%23fff\' font-size=\'36\'>🎙️</text></svg>'">
+                        <img src="${escapeHtml(coverUrl)}" class="lib-artist-avatar" onerror="this.onerror=null;this.src='${artistFallback}'">
                     </div>
-                    <div class="lib-artist-name" title="${artist.name}">${artist.name}</div>
+                    <div class="lib-artist-name" title="${escapeHtml(artist.name)}">${escapeHtml(artist.name)}</div>
                     <div class="lib-artist-sub">${artist.isFollowed ? '★ Followed' : `${artist.count} song${artist.count !== 1 ? 's' : ''}`}</div>
                 `;
                 card.addEventListener('click', () => {
@@ -1422,6 +1506,8 @@ function onPlayerStateChange(event) {
             queueList.length = 0;
             liked.forEach(s => queueList.push({ title: s.title, artist: s.artist, cover: s.cover || '', videoId: s.videoId || s.id || '' }));
             currentQueueIndex = 0;
+            window._preserveQueue = true;
+            renderQueue();
             const first = liked[0];
             window._forceQueueSong = { videoId: first.videoId || first.id, title: first.title, artist: first.artist, cover: first.cover };
             songSearchInput.value = `${first.title} ${first.artist}`.trim();
@@ -1436,6 +1522,8 @@ function onPlayerStateChange(event) {
             queueList.length = 0;
             shuffled.forEach(s => queueList.push({ title: s.title, artist: s.artist, cover: s.cover || '', videoId: s.videoId || s.id || '' }));
             currentQueueIndex = 0;
+            window._preserveQueue = true;
+            renderQueue();
             const first = shuffled[0];
             window._forceQueueSong = { videoId: first.videoId || first.id, title: first.title, artist: first.artist, cover: first.cover };
             songSearchInput.value = `${first.title} ${first.artist}`.trim();
@@ -1507,6 +1595,19 @@ function onPlayerStateChange(event) {
             showToast(`Playlist "${name}" created!`);
         };
 
+        window.setPlayPauseUI = function(isPlaying) {
+            if (typeof setBhIcon === 'function') setBhIcon(!!isPlaying);
+            if (miniPlayPauseBtn) {
+                miniPlayPauseBtn.innerHTML = isPlaying
+                    ? '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+                    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+            }
+            if (playPauseBtn) playPauseBtn.classList.toggle('playing', !!isPlaying);
+            if (coverArtContainer) coverArtContainer.classList.toggle('playing', !!isPlaying);
+            const coverWrap = document.getElementById('cover-wrapper');
+            if (coverWrap) coverWrap.classList.toggle('playing', !!isPlaying);
+        };
+
         window.playDownloadedSong = async function(id) {
             const songs = await getDownloadedSongs();
             const song = songs.find(s => s.id === id);
@@ -1518,10 +1619,11 @@ function onPlayerStateChange(event) {
             }));
             const index = queueList.findIndex(s => s.id === id);
             currentQueueIndex = Math.max(0, index);
+            window._preserveQueue = true;
             renderQueue();
             
             playQueueIndex(currentQueueIndex);
-            setPlayPauseUI(true);
+            window.setPlayPauseUI(true);
         };
 
         // ── PLAYLIST FULL PAGE & BACKEND SYNC ──
@@ -1568,6 +1670,15 @@ function onPlayerStateChange(event) {
             const nameEl = document.getElementById('playlist-screen-name');
             const countEl = document.getElementById('playlist-screen-count');
             const tracksEl = document.getElementById('playlist-screen-tracks');
+            const navRight = document.getElementById('playlist-nav-right');
+            const badgeEl = document.getElementById('playlist-type-badge');
+            const renameBtn = document.querySelector('.pl-rename-inline-btn');
+            const shuffleBtn = document.getElementById('pl-screen-shuffle-btn');
+
+            if (navRight) navRight.style.display = '';
+            if (renameBtn) renameBtn.style.display = '';
+            if (shuffleBtn) shuffleBtn.onclick = () => window.shuffleCurrentPlaylist();
+            if (badgeEl) badgeEl.textContent = 'PLAYLIST • AXIO SYNC';
 
             if (nameEl) nameEl.textContent = pl.name || 'Untitled Playlist';
             if (countEl) {
@@ -1584,6 +1695,7 @@ function onPlayerStateChange(event) {
             if (bgEl) {
                 const songs = pl.songs || [];
                 const firstValid = songs.find(s => isValidSongCover(s.cover, s.id || s.videoId));
+                bgEl.style.background = '';
                 if (pl.customCover && !pl.customCover.includes('default_cover.jpg')) {
                     bgEl.style.backgroundImage = `url(${pl.customCover})`;
                 } else if (firstValid) {
@@ -1640,6 +1752,7 @@ function onPlayerStateChange(event) {
                         </div>
                     `;
                 } else {
+                    const frag = document.createDocumentFragment();
                     songs.forEach((song, sIdx) => {
                         const coverUrl = getCoverUrl(`${song.title} ${song.artist}`, song.cover || '', song.id || song.videoId);
                         const row = document.createElement('div');
@@ -1650,7 +1763,7 @@ function onPlayerStateChange(event) {
                                 <svg class="ptr-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                             </div>
                             <div class="ptr-title-col">
-                                <img class="ptr-cover" src="${coverUrl}" onerror="this.src='default_cover.jpg'" alt="" loading="lazy">
+                                <img class="ptr-cover" src="default_cover.jpg" data-src="${escapeHtml(coverUrl)}" onerror="this.src='default_cover.jpg'" alt="">
                                 <div class="ptr-meta">
                                     <div class="ptr-title">${escapeHtml(song.title)}</div>
                                     <div class="ptr-sub">${escapeHtml(song.artist || 'Unknown')}</div>
@@ -1658,7 +1771,7 @@ function onPlayerStateChange(event) {
                             </div>
                             <div class="ptr-artist">${escapeHtml(song.artist || 'Unknown')}</div>
                             <div class="ptr-actions">
-                                <button class="ptr-action-btn ptr-more-btn" title="More Options" onclick="event.stopPropagation(); window.openSongContextMenu(event, '${escapeHtml(song.title)} ${escapeHtml(song.artist)}')">
+                                <button class="ptr-action-btn ptr-more-btn" title="More Options">
                                     <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
                                 </button>
                                 <button class="ptr-action-btn ptr-remove-btn" title="Remove from playlist" onclick="event.stopPropagation(); window.removeSongFromPlaylist('${pl.id}', '${song.id || song.videoId}', ${sIdx})">
@@ -1667,20 +1780,28 @@ function onPlayerStateChange(event) {
                             </div>
                         `;
 
+                        row.querySelector('.ptr-more-btn')?.addEventListener('click', (ev) => {
+                            ev.stopPropagation();
+                            window.openSongContextMenu(ev, `${song.title || ''} ${song.artist || ''}`.trim());
+                        });
+
                         row.addEventListener('click', () => {
                             queueList.length = 0;
                             songs.forEach(s => queueList.push({ title: s.title, artist: s.artist, cover: s.cover || '', videoId: s.id || s.videoId || '' }));
                             currentQueueIndex = sIdx;
                             window._forceQueueSong = { videoId: song.id || song.videoId, title: song.title, artist: song.artist, cover: song.cover };
                             window._preserveQueue = true; // Preserve playlist tracks in queue!
+                            renderQueue();
                             songSearchInput.value = `${song.title} ${song.artist}`;
                             searchBtn.click();
                             if (typeof showPlayer === 'function') showPlayer();
                             showToast(`▶ Playing: ${song.title}`);
                         });
 
-                        tracksEl.appendChild(row);
+                        frag.appendChild(row);
                     });
+                    tracksEl.appendChild(frag);
+                    if (typeof setupLazyCovers === 'function') setupLazyCovers(tracksEl);
                 }
             }
 
@@ -1696,17 +1817,12 @@ function onPlayerStateChange(event) {
                     const first = songs[0];
                     window._forceQueueSong = { videoId: first.id || first.videoId, title: first.title, artist: first.artist, cover: first.cover };
                     window._preserveQueue = true;
+                    renderQueue();
                     songSearchInput.value = `${first.title} ${first.artist}`;
                     searchBtn.click();
                     if (typeof showPlayer === 'function') showPlayer();
                     showToast(`▶ Playing all from ${pl.name}`);
                     return;
-                };
-                const _oldPlayAllDisabled = () => {
-                    window._forceQueueSong = { videoId: first.id || first.videoId, title: first.title, artist: first.artist, cover: first.cover };
-                    songSearchInput.value = `${first.title} ${first.artist}`;
-                    searchBtn.click();
-                    showToast(`▶ Playing ${pl.name}`);
                 };
             }
 
@@ -1726,10 +1842,13 @@ function onPlayerStateChange(event) {
             queueList.length = 0;
             shuffled.forEach(s => queueList.push({ title: s.title, artist: s.artist, cover: s.cover || '', videoId: s.id || s.videoId || '' }));
             currentQueueIndex = 0;
+            window._preserveQueue = true;
+            renderQueue();
             const first = shuffled[0];
             window._forceQueueSong = { videoId: first.id || first.videoId, title: first.title, artist: first.artist, cover: first.cover };
             songSearchInput.value = `${first.title} ${first.artist}`;
             searchBtn.click();
+            if (typeof showPlayer === 'function') showPlayer();
             showToast(`🔀 Shuffling ${pl.name}`);
         };
 
@@ -2181,7 +2300,7 @@ function onPlayerStateChange(event) {
                 if (prevBtn && !prevBtn.disabled) prevBtn.click();
             } else if (e.key.toLowerCase() === 'l') {
                 e.preventDefault();
-                const lyricsBtn = document.getElementById('lyrics-btn');
+                const lyricsBtn = document.getElementById('player-lyrics-btn') || document.getElementById('lyrics-btn');
                 if (lyricsBtn) lyricsBtn.click();
             } else if (e.key.toLowerCase() === 'q') {
                 e.preventDefault();
@@ -2499,8 +2618,8 @@ function onPlayerStateChange(event) {
             })();
             if (s.lyricsStyle === 'glow') {
                 styleTag.textContent =
-                    '.lyric-line.active-line { text-shadow: 0 0 14px rgba(255, 255, 255, 0.28); }\n' +
-                    '#braccato-desktop-lyrics .blyrics--active .blyrics-line-main { text-shadow: 0 0 18px rgba(255, 255, 255, 0.42); }';
+                    '.lyric-line.active-line { text-shadow: 0 0 18px rgba(255, 255, 255, 0.55); filter: blur(0px) drop-shadow(0 0 var(--axio-lrc-glow-radius, 0.65rem) rgba(255, 255, 255, 0.55)) !important; }\n' +
+                    '#braccato-desktop-lyrics .blyrics-container > div:is(.axio--line-current, .blyrics--active) .blyrics-line-main { text-shadow: 0 0 22px rgba(255, 255, 255, 0.52); filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.48)) !important; }';
             } else if (s.lyricsStyle === 'underline') {
                 styleTag.textContent =
                     '.lyric-line.active-line { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.7); }\n' +
@@ -2694,7 +2813,7 @@ function onPlayerStateChange(event) {
                         }, 200);
                     }
                 }, 1000);
-                display.textContent = 'Sleeping in :00';
+                display.textContent = `Sleeping in ${mins}:00`;
             });
 
             // Lyrics size
@@ -3023,7 +3142,7 @@ function onPlayerStateChange(event) {
 
         // Double-click / Double-tap 10s seeking (-10s / +10s) with animated ripple badge
         function triggerSeekRipple(side) {
-            if (!isSongLoaded) return;
+            if (!isSongLoaded || !appSettings?.doubleTapSeek) return;
             if (side === 'right') {
                 audioPlayer.currentTime = Math.min(audioPlayer.duration || 9999, audioPlayer.currentTime + 10);
             } else {
@@ -3568,11 +3687,13 @@ function onPlayerStateChange(event) {
                     `;
                     div.querySelector('.premium-play-btn').addEventListener('click', (e) => {
                         e.stopPropagation();
-//                         songSearchInput.value = `${item.title} ${item.artist}`;
+                        window._forceQueueSong = { videoId: item.videoId || item.id || '', title: item.title, artist: item.artist, cover: item.cover || '' };
+                        songSearchInput.value = `${item.title || ''} ${item.artist || ''}`.trim();
                         searchBtn.click();
                     });
                     div.addEventListener('click', () => {
-//                         songSearchInput.value = `${item.title} ${item.artist}`;
+                        window._forceQueueSong = { videoId: item.videoId || item.id || '', title: item.title, artist: item.artist, cover: item.cover || '' };
+                        songSearchInput.value = `${item.title || ''} ${item.artist || ''}`.trim();
                         searchBtn.click();
                     });
                     container.appendChild(div);
@@ -3803,8 +3924,10 @@ function onPlayerStateChange(event) {
             } catch(e) {
                 console.error('Failed to populate queue:', e);
             } finally {
-                window._isQueueLoading = false;
-                renderQueue();
+                if (myToken === queuePopulationToken) {
+                    window._isQueueLoading = false;
+                    renderQueue();
+                }
             }
         }
 
@@ -3848,15 +3971,41 @@ function onPlayerStateChange(event) {
             return await res.json();
         }
 
+        const _prefetchedStreamIds = new Set();
+
         async function refreshCurrentStream(shouldResume = true) {
             if (!currentVideoId || streamRefreshInProgress) return false;
             streamRefreshInProgress = true;
             try {
                 const savedTime = audioPlayer.currentTime || 0;
+                const data = await fetchStreamUrl(
+                    currentVideoId,
+                    true,
+                    currentSongMeta?.title || '',
+                    currentSongMeta?.artist || ''
+                ).catch(() => null);
+
+                if (data && data.url) {
+                    const targetUrl = data.requires_proxy === false
+                        ? data.url
+                        : '/api/proxy_stream?url=' + encodeURIComponent(data.url);
+                    if (savedTime > 2 && audioPlayer._realAudio) {
+                        const seekOnce = () => {
+                            if (audioPlayer._mode === 'local' && audioPlayer._realAudio) {
+                                try { audioPlayer._realAudio.currentTime = savedTime; } catch (_) {}
+                            }
+                            audioPlayer._realAudio.removeEventListener('loadedmetadata', seekOnce);
+                        };
+                        audioPlayer._realAudio.addEventListener('loadedmetadata', seekOnce);
+                    }
+                    audioPlayer.src = targetUrl;
+                    if (shouldResume) await audioPlayer.play().catch(() => {});
+                    return true;
+                }
+
                 audioPlayer.src = currentVideoId;
                 if (savedTime > 0) audioPlayer.currentTime = savedTime;
                 if (shouldResume) await audioPlayer.play().catch(() => {});
-                showToast('Stream refreshed');
                 return true;
             } catch (e) {
                 console.warn('Stream refresh failed:', e);
@@ -3869,10 +4018,24 @@ function onPlayerStateChange(event) {
         async function prefetchNextSong() {
             if (queueList.length === 0 || currentQueueIndex >= queueList.length - 1) return;
             const nextSong = queueList[currentQueueIndex + 1];
-            if (nextSong && nextSong.title && typeof fetchLyricsForQueueSong === 'function') {
+            if (!nextSong) return;
+            if (nextSong.title && typeof fetchLyricsForQueueSong === 'function') {
                 try {
                     fetchLyricsForQueueSong(nextSong.title, nextSong.artist, nextSong.videoId);
                 } catch(e) {}
+            }
+            const nextVid = nextSong.videoId || nextSong.id;
+            if (nextVid && !_prefetchedStreamIds.has(nextVid)) {
+                _prefetchedStreamIds.add(nextVid);
+                fetch(`/api/stream?id=${encodeURIComponent(nextVid)}&title=${encodeURIComponent(nextSong.title || '')}&artist=${encodeURIComponent(nextSong.artist || '')}`)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => {
+                        if (d && d.url) {
+                            prefetchedStreamUrl = d.url;
+                            prefetchVideoId = nextVid;
+                        }
+                    })
+                    .catch(() => {});
             }
         }
 
@@ -4817,7 +4980,6 @@ function onPlayerStateChange(event) {
                 delete miniCover.dataset.fallbackDone;
                 coverArt.src = song.cover;
                 miniCover.src = song.cover;
-                miniCover.src = song.cover;
                 document.body.classList.add('song-playing');
                 
                 // Clear old lyrics
@@ -4828,7 +4990,7 @@ function onPlayerStateChange(event) {
                 
                 audioPlayer.src = song.localUrl;
                 audioPlayer.play().catch(e => console.log('Local play error:', e));
-                setPlayPauseUI(true);
+                if (window.setPlayPauseUI) window.setPlayPauseUI(true);
                 return;
             }
             
@@ -5103,11 +5265,10 @@ function onPlayerStateChange(event) {
                 const cleanTitle = songData.title.split('(')[0].split('[')[0].split('|')[0].trim();
                 const cleanArtist = songData.uploader.replace(/VEVO|Official|Topic|Music/gi, '').trim();
 
-                // Check Offline Database FIRST (if user cached offline)
+                // Check Offline Database FIRST (fast single-record lookup)
                 let localSong = null;
                 try {
-                    const downloadedSongs = await getDownloadedSongs();
-                    localSong = downloadedSongs.find(s => s.id === songData.id);
+                    localSong = await getDownloadedSongById(songData.id || songData.videoId);
                 } catch(e) { console.error("Offline DB read error:", e); }
 
                 if (localSong && localSong.blob) {
@@ -5127,8 +5288,8 @@ function onPlayerStateChange(event) {
                 nextBtn.disabled = false;
                 prevBtn.disabled = false;
                 
-                // Ensure recommendations are loaded if not already filled
-                if (queueList.length <= 1) {
+                // Ensure recommendations are loaded if not already filled (honor Autoplay setting)
+                if (queueList.length <= 1 && (!appSettings || appSettings.autoplay !== false)) {
                     populateQueue(songData.videoId || songData.id || currentVideoId, true, songData.title, songData.uploader || songData.artist || '');
                 }
 
@@ -5213,7 +5374,8 @@ function onPlayerStateChange(event) {
                 audioPlayer.play();
                 return;
             }
-            if (queueList.length > 0 && currentQueueIndex < queueList.length - 1) {
+            const autoplayEnabled = !appSettings || appSettings.autoplay !== false;
+            if (queueList.length > 0 && currentQueueIndex < queueList.length - 1 && (autoplayEnabled || window._preserveQueue)) {
                 playQueueIndex(currentQueueIndex + 1);
             } else if (repeatMode === 1 && queueList.length > 0) {
                 // Repeat ALL: go back to first song
@@ -5260,11 +5422,18 @@ function onPlayerStateChange(event) {
             refreshCurrentStream(true);
         });
 
+        let _stalledRecoverTimer = null;
         audioPlayer.addEventListener('stalled', () => {
-            // Only handle stalling if we have loaded metadata (readyState >= 1) and are not fully loaded (readyState >= 3)
-            if (!currentVideoId || streamRefreshInProgress || audioPlayer.readyState === 0 || audioPlayer.readyState >= 3) return;
+            if (!currentVideoId || streamRefreshInProgress || audioPlayer.readyState >= 3) return;
             if (audioPlayer.paused && audioPlayer.currentTime === 0) return;
-            refreshCurrentStream(!audioPlayer.paused);
+            if (_stalledRecoverTimer) clearTimeout(_stalledRecoverTimer);
+            const stalledVid = currentVideoId;
+            _stalledRecoverTimer = setTimeout(() => {
+                _stalledRecoverTimer = null;
+                if (currentVideoId !== stalledVid || streamRefreshInProgress) return;
+                if (audioPlayer.readyState >= 3) return;
+                refreshCurrentStream(!audioPlayer.paused);
+            }, 3500);
         });
 
         function formatTime(seconds) {
@@ -6489,7 +6658,7 @@ function onPlayerStateChange(event) {
                 if (_cfActiveCenterIdx >= 0 && cards[_cfActiveCenterIdx]) {
                     cards[_cfActiveCenterIdx].classList.remove('is-center');
                 }
-                if (closestIdx >= 0 && cards[closestIdx] && closestDist < divisor * 0.45) {
+                if (closestIdx >= 0 && cards[closestIdx] && closestDist < divisor * 0.72) {
                     cards[closestIdx].classList.add('is-center');
                     _cfActiveCenterIdx = closestIdx;
                 } else {
@@ -6560,6 +6729,10 @@ function onPlayerStateChange(event) {
         function populateCoverFlow(containerId, entries) {
             const container = document.getElementById(containerId);
             if (!container) return;
+            _cfCards = null;
+            _cfCardMids = null;
+            _cfActiveCenterIdx = -1;
+            _cfLastScrollLeft = -99999;
             container.innerHTML = '';
             container.className = 'cover-flow-container flow';
 
@@ -6625,7 +6798,8 @@ function onPlayerStateChange(event) {
                 const thumb = getCoverUrl(`${title} ${subtitle}`, rawThumb, videoId);
                 const query = `${title} ${subtitle}`;
                 const fallbackThumb = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : 'default_cover.jpg';
-                const escapedQuery = query.replace(/'/g, "\'").replace(/"/g, '&quot;');
+                const escapedQuery = query.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const isTrackCard = !(item.playlistId || item.type === 'playlist' || item.browseId || item.type === 'album' || item.type === 'artist');
 
                 const card = document.createElement('div');
                 card.className = 'cover-flow-card t';
@@ -6634,10 +6808,10 @@ function onPlayerStateChange(event) {
                 card.setAttribute('data-query', query);
                 card.innerHTML = `
                     <div class="cf-art-frame">
-                        <img src="${thumb}" alt="" class="cf-cover-img" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
-                        <button type="button" class="cf-more-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${escapedQuery}')" title="More options" aria-label="More options">
+                        <img src="${thumb}" alt="" class="cf-cover-img" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
+                        ${isTrackCard ? `<button type="button" class="cf-more-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${escapedQuery}')" title="More options" aria-label="More options">
                             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-                        </button>
+                        </button>` : ''}
                     </div>
                     <div class="cf-meta-panel">
                         <b title="${escapeHtml(title)}">${escapeHtml(title)}</b>
@@ -6778,7 +6952,16 @@ function onPlayerStateChange(event) {
                 updateCoverFlow(container);
             });
 
-            setupLazyCovers(container);
+            if (!container._hasCfResizeHook) {
+                container._hasCfResizeHook = true;
+                window.addEventListener('resize', () => {
+                    const el = document.getElementById(containerId);
+                    if (!el || !el.isConnected) return;
+                    _cfLastScrollLeft = -99999;
+                    refreshCoverFlowCache(el);
+                    updateCoverFlow(el);
+                }, { passive: true });
+            }
         }
 
         function populateDenseGrid(containerId, entries) {
@@ -6956,7 +7139,7 @@ function onPlayerStateChange(event) {
                         <div class="cinematic-card-artist">${safeArtist}</div>
                         <div class="cinematic-card-title-row">
                             <div class="cinematic-card-title">${safeTitle}</div>
-                            <button class="cinematic-card-more" title="Options" onclick="event.stopPropagation(); if(typeof openSongOptions==='function') openSongOptions('${videoId}', '${safeTitle.replace(/'/g, "\\'")}', '${safeArtist.replace(/'/g, "\\'")}', '${effectiveThumb}');">
+                            <button class="cinematic-card-more" title="Options" onclick="event.stopPropagation(); openSongContextMenu(event, '${`${title} ${subtitle}`.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;')}');">
                                 <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
                             </button>
                         </div>
@@ -7057,7 +7240,7 @@ function onPlayerStateChange(event) {
                 card.style.animationDelay = `${idx * 0.04}s`;
                 card.innerHTML = `
                     <div class="artist-avatar-wrap">
-                        <img src="${coverUrl}" alt="${artist.name}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'120\\' height=\\'120\\' fill=\\'%23555\\'><circle cx=\\'60\\' cy=\\'60\\' r=\\'60\\' fill=\\'%23222\\'/><text x=\\'50%\\' y=\\'55%\\' dominant-baseline=\\'middle\\' text-anchor=\\'middle\\' fill=\\'%23fff\\' font-size=\\'36\\'>🎙️</text></svg>';">
+                        <img src="${escapeHtml(coverUrl)}" alt="${escapeHtml(artist.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='default_cover.jpg';">
                     </div>
                     <div class="artist-name-label" title="${artist.name}">${artist.name}</div>
                     <div class="artist-sub-label">${artist.isFollowed ? '★ Followed' : 'Artist'}</div>
@@ -8092,14 +8275,22 @@ function onPlayerStateChange(event) {
         }
 
         async function showRemotePlaylistPage(playlistId) {
+            window._currentOpenPlaylist = null;
             showScreenExcept('playlist-full-screen');
-            const screen = document.getElementById('playlist-full-screen');
             const bgEl = document.getElementById('playlist-hero-bg');
             const artEl = document.getElementById('playlist-screen-art');
             const nameEl = document.getElementById('playlist-screen-name');
             const countEl = document.getElementById('playlist-screen-count');
             const tracksEl = document.getElementById('playlist-screen-tracks');
             const playAllBtn = document.getElementById('pl-screen-play-all-btn');
+            const shuffleBtn = document.getElementById('pl-screen-shuffle-btn');
+            const navRight = document.getElementById('playlist-nav-right');
+            const badgeEl = document.getElementById('playlist-type-badge');
+            const renameBtn = document.querySelector('.pl-rename-inline-btn');
+
+            if (navRight) navRight.style.display = 'none';
+            if (renameBtn) renameBtn.style.display = 'none';
+            if (badgeEl) badgeEl.textContent = 'COMMUNITY PLAYLIST';
 
             nameEl.textContent = 'Loading...';
             countEl.textContent = '';
@@ -8109,7 +8300,7 @@ function onPlayerStateChange(event) {
             // Clear any old overlay/click handler
             const artContainer = artEl.parentElement;
             if (artContainer) artContainer.onclick = null;
-            const oldOverlay = artContainer.querySelector('.playlist-art-overlay');
+            const oldOverlay = artContainer?.querySelector('.playlist-art-overlay');
             if (oldOverlay) oldOverlay.remove();
 
             try {
@@ -8118,72 +8309,111 @@ function onPlayerStateChange(event) {
 
                 if (data.status === 'success' && data.playlist) {
                     const pl = data.playlist;
-                    nameEl.textContent = pl.title;
-                    countEl.textContent = `${pl.trackCount || pl.tracks?.length || 0} songs • Community Playlist`;
+                    const tracks = Array.isArray(pl.tracks) ? pl.tracks : [];
+                    nameEl.textContent = pl.title || 'Community Playlist';
+                    countEl.textContent = `${pl.trackCount || tracks.length || 0} songs • Community Playlist`;
 
-                    const thumb = pl.thumbnails && pl.thumbnails.length > 0 ? getCoverUrl(pl.title, pl.thumbnails[pl.thumbnails.length-1].url, playlistId) : 'default_cover.jpg';
-                    artEl.innerHTML = `<img src="${thumb}" onerror="this.src='default_cover.jpg'">`;
+                    const thumb = pl.thumbnails && pl.thumbnails.length > 0
+                        ? getCoverUrl(pl.title, pl.thumbnails[pl.thumbnails.length - 1].url, playlistId)
+                        : 'default_cover.jpg';
+                    artEl.innerHTML = `<img src="${escapeHtml(thumb)}" onerror="this.src='default_cover.jpg'" alt="">`;
 
-                    if (thumb) {
-                        bgEl.style.backgroundImage = `url(${thumb})`;
-                    } else {
-                        bgEl.style.backgroundImage = 'none';
+                    if (bgEl) {
+                        bgEl.style.background = '';
+                        bgEl.style.backgroundImage = thumb ? `url(${thumb})` : 'none';
                     }
 
+                    const mapRemoteTrack = (t) => {
+                        const artistName = t.artists && t.artists.length > 0 ? t.artists[0].name : 'Unknown Artist';
+                        const coverUrl = t.thumbnails && t.thumbnails.length > 0 ? t.thumbnails[t.thumbnails.length - 1].url : '';
+                        return { title: t.title || 'Unknown Track', artist: artistName, cover: coverUrl, videoId: t.videoId || t.id || '' };
+                    };
+
                     tracksEl.innerHTML = '';
-                    if (!pl.tracks || pl.tracks.length === 0) {
+                    if (tracks.length === 0) {
                         tracksEl.innerHTML = '<div class="empty-state">No songs in this playlist.</div>';
                     } else {
-                        pl.tracks.forEach((track, sIdx) => {
+                        const frag = document.createDocumentFragment();
+                        tracks.forEach((track, sIdx) => {
                             const trackArtist = track.artists && track.artists.length > 0 ? track.artists[0].name : 'Unknown Artist';
-                            const trackThumb = track.thumbnails && track.thumbnails.length > 0 ? getCoverUrl(track.title, track.thumbnails[track.thumbnails.length-1].url, track.id || track.videoId) : 'default_cover.jpg';
+                            const trackVid = track.id || track.videoId || '';
+                            const trackThumb = track.thumbnails && track.thumbnails.length > 0
+                                ? getCoverUrl(track.title, track.thumbnails[track.thumbnails.length - 1].url, trackVid)
+                                : 'default_cover.jpg';
                             const row = document.createElement('div');
                             row.className = 'playlist-track-row';
                             row.innerHTML = `
-                                <div class="pt-num">${sIdx + 1}</div>
-                                <img class="pt-cover" src="${trackThumb}" onerror="this.src='default_cover.jpg'" alt="">
-                                <div class="pt-info">
-                                    <div class="pt-title">${track.title}</div>
-                                    <div class="pt-artist">${trackArtist}</div>
+                                <div class="ptr-num-col">
+                                    <span class="ptr-num">${sIdx + 1}</span>
+                                    <svg class="ptr-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                 </div>
-                                <button class="pt-remove" style="display:none;"></button>
+                                <div class="ptr-title-col">
+                                    <img class="ptr-cover" src="default_cover.jpg" data-src="${escapeHtml(trackThumb)}" onerror="this.src='default_cover.jpg'" alt="">
+                                    <div class="ptr-meta">
+                                        <div class="ptr-title">${escapeHtml(track.title || 'Unknown Track')}</div>
+                                        <div class="ptr-sub">${escapeHtml(trackArtist)}</div>
+                                    </div>
+                                </div>
+                                <div class="ptr-artist">${escapeHtml(trackArtist)}</div>
+                                <div class="ptr-actions">
+                                    <button class="ptr-action-btn ptr-more-btn" title="More Options">
+                                        <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+                                    </button>
+                                </div>
                             `;
-                            
+
+                            row.querySelector('.ptr-more-btn')?.addEventListener('click', (ev) => {
+                                ev.stopPropagation();
+                                window.openSongContextMenu(ev, `${track.title || ''} ${trackArtist}`.trim());
+                            });
+
                             row.addEventListener('click', () => {
                                 queueList.length = 0;
-                                pl.tracks.forEach(t => {
-                                    const artistName = t.artists && t.artists.length > 0 ? t.artists[0].name : 'Unknown Artist';
-                                    const coverUrl = t.thumbnails && t.thumbnails.length > 0 ? t.thumbnails[t.thumbnails.length-1].url : '';
-                                    queueList.push({ title: t.title, artist: artistName, cover: coverUrl, videoId: t.videoId || '' });
-                                });
+                                tracks.forEach(t => queueList.push(mapRemoteTrack(t)));
                                 currentQueueIndex = sIdx;
                                 window._preserveQueue = true;
-                                window._forceQueueSong = { videoId: track.videoId, title: track.title, artist: trackArtist, cover: trackThumb };
+                                renderQueue();
+                                window._forceQueueSong = { videoId: trackVid, title: track.title, artist: trackArtist, cover: trackThumb };
                                 songSearchInput.value = `${track.title} ${trackArtist}`;
                                 searchBtn.click();
+                                if (typeof showPlayer === 'function') showPlayer();
                                 showToast(`▶ Playing from ${pl.title}`);
                             });
-                            tracksEl.appendChild(row);
+                            frag.appendChild(row);
                         });
+                        tracksEl.appendChild(frag);
+                        if (typeof setupLazyCovers === 'function') setupLazyCovers(tracksEl);
 
                         if (playAllBtn) {
                             playAllBtn.onclick = () => {
-                                if (pl.tracks.length === 0) return;
                                 queueList.length = 0;
-                                pl.tracks.forEach(t => {
-                                    const artistName = t.artists && t.artists.length > 0 ? t.artists[0].name : 'Unknown Artist';
-                                    const coverUrl = t.thumbnails && t.thumbnails.length > 0 ? t.thumbnails[t.thumbnails.length-1].url : '';
-                                    queueList.push({ title: t.title, artist: artistName, cover: coverUrl, videoId: t.videoId || '' });
-                                });
+                                tracks.forEach(t => queueList.push(mapRemoteTrack(t)));
                                 currentQueueIndex = 0;
                                 window._preserveQueue = true;
-                                const first = pl.tracks[0];
-                                const firstArtist = first.artists && first.artists.length > 0 ? first.artists[0].name : 'Unknown Artist';
-                                const firstThumb = first.thumbnails && first.thumbnails.length > 0 ? first.thumbnails[first.thumbnails.length-1].url : '';
-                                window._forceQueueSong = { videoId: first.videoId, title: first.title, artist: firstArtist, cover: firstThumb };
-                                songSearchInput.value = `${first.title} ${firstArtist}`;
+                                renderQueue();
+                                const first = queueList[0];
+                                window._forceQueueSong = { videoId: first.videoId, title: first.title, artist: first.artist, cover: first.cover };
+                                songSearchInput.value = `${first.title} ${first.artist}`;
                                 searchBtn.click();
+                                if (typeof showPlayer === 'function') showPlayer();
                                 showToast(`▶ Playing ${pl.title}`);
+                            };
+                        }
+
+                        if (shuffleBtn) {
+                            shuffleBtn.onclick = () => {
+                                const shuffled = tracks.map(mapRemoteTrack).sort(() => Math.random() - 0.5);
+                                queueList.length = 0;
+                                shuffled.forEach(s => queueList.push(s));
+                                currentQueueIndex = 0;
+                                window._preserveQueue = true;
+                                renderQueue();
+                                const first = queueList[0];
+                                window._forceQueueSong = { videoId: first.videoId, title: first.title, artist: first.artist, cover: first.cover };
+                                songSearchInput.value = `${first.title} ${first.artist}`;
+                                searchBtn.click();
+                                if (typeof showPlayer === 'function') showPlayer();
+                                showToast(`🔀 Shuffling ${pl.title}`);
                             };
                         }
                     }
@@ -8278,72 +8508,29 @@ function onPlayerStateChange(event) {
             });
         });
 
-        // ── PLAYLIST DETAIL MODAL ──
-        let currentPlaylistIndex = -1;
-        function openPlaylistModal(plIdx) {
-            const playlists = getPlaylists();
-            const pl = playlists[plIdx];
-            if (!pl) return;
-            currentPlaylistIndex = plIdx;
-
-            document.getElementById('playlist-screen-name').textContent = pl.name;
-            document.getElementById('playlist-screen-count').textContent = `${pl.songs.length} song${pl.songs.length !== 1 ? 's' : ''}`;
-
-            // Build cover mosaic
-            const artEl = document.getElementById('playlist-screen-art');
-            const covers = pl.songs.slice(0, 4).map(s => getCoverUrl(`${s.title} ${s.artist}`, s.cover || '', s.id || s.videoId));
-            if (covers.length >= 4) {
-                const imgs = covers.map(c => `<img src="${c}" loading="lazy" style="width:50%;height:50%;object-fit:cover;">`).join('');
-                artEl.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%;">${imgs}</div>`;
-            } else if (covers.length > 0) {
-                artEl.innerHTML = `<img src="${covers[0]}" style="width:100%;height:100%;object-fit:cover;">`;
-            } else {
-                artEl.innerHTML = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.05);"><svg viewBox="0 0 24 24" style="width:60px;height:60px;fill:rgba(255,255,255,0.1);"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div>`;
+        window.playMoodRadio = function(mood) {
+            if (!mood) return;
+            const targetChip = Array.from(document.querySelectorAll('.mood-chip')).find(
+                c => (c.dataset.mood || '').toLowerCase() === mood.toLowerCase()
+            );
+            if (targetChip) {
+                if (!targetChip.classList.contains('active-mood')) targetChip.click();
+                targetChip.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
             }
+            const container = document.getElementById('mood-radio-container');
+            if (!container) return;
+            fetch(`/api/radio?mood=${encodeURIComponent(mood)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.status === 'success' && Array.isArray(data.tracks) && data.tracks.length > 0) {
+                        populateVinylContainer('mood-radio-container', data.tracks);
+                        showToast(`📻 ${mood} Radio loaded!`);
+                    }
+                })
+                .catch(() => showToast('Could not load mood radio'));
+        };
 
-            const tracksEl = document.getElementById('playlist-screen-tracks');
-            tracksEl.innerHTML = '';
-            if (pl.songs.length === 0) {
-                tracksEl.innerHTML = '<div class="empty-state lib-empty" style="margin-top:20px;">No songs in this playlist yet.</div>';
-            } else {
-                pl.songs.forEach((song, sIdx) => {
-                    const div = document.createElement('div');
-                    div.className = 'premium-list-item';
-                    div.innerHTML = `
-                        <img src="${getCoverUrl(`${song.title} ${song.artist}`, song.cover || '')}" alt="cover" class="premium-list-img">
-                        <div class="premium-list-info">
-                            <div class="premium-list-title">${song.title}</div>
-                            <div class="premium-list-subtitle">${song.artist}</div>
-                        </div>
-                        <button class="song-options-btn" title="Remove from playlist">
-                            <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                        </button>
-                    `;
-                    div.addEventListener('click', () => {
-                        queueList = [...pl.songs];
-                        currentQueueIndex = sIdx;
-                        window._preserveQueue = true;
-                        renderQueue();
-                        playQueueIndex(sIdx);
-                        setPlayPauseUI(true);
-                    });
-                    div.querySelector('.song-options-btn').addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const pls = getPlaylists();
-                        pls[plIdx].songs.splice(sIdx, 1);
-                        savePlaylists(pls);
-                        openPlaylistModal(plIdx); // re-render
-                        renderPlaylists();
-                        showToast('Song removed from playlist');
-                    });
-                    tracksEl.appendChild(div);
-                });
-            }
-
-            showScreen('playlist-full-screen');
-        }
-
-        // ── PREMIUM QUEUE RENDERER ──
         // ── ULTRA-PREMIUM APPLE-SPEC QUEUE RENDERER ──
         function renderQueue() {
             if (typeof updateCinematicCards === 'function') updateCinematicCards();
@@ -8601,13 +8788,6 @@ function onPlayerStateChange(event) {
         }
         window.updateQueueControlsState = updateQueueControlsState;
 
-        window.cycleRepeatMode = function(e) {
-            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-            const mainRepeat = document.getElementById('repeat-btn');
-            mainRepeat?.click();
-            updateQueueControlsState();
-        };
-
         window.toggleAutoPlay = function(e) {
             if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
             const apt = document.getElementById('autoplay-toggle');
@@ -8618,25 +8798,18 @@ function onPlayerStateChange(event) {
             updateQueueControlsState();
         };
 
-        // Register queue controls click listeners
-        document.getElementById('queue-shuffle-btn')?.addEventListener('click', () => {
-            const mainShuffle = document.getElementById('shuffle-btn');
-            mainShuffle?.click();
-            updateQueueControlsState();
+        // Register queue controls click listeners directly (no dependency on legacy toolbar IDs)
+        document.getElementById('queue-shuffle-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof window.toggleShuffle === 'function') window.toggleShuffle();
         });
 
-        document.getElementById('queue-repeat-btn')?.addEventListener('click', () => {
-            const mainRepeat = document.getElementById('repeat-btn');
-            mainRepeat?.click();
-            updateQueueControlsState();
+        document.getElementById('queue-repeat-btn')?.addEventListener('click', (e) => {
+            window.cycleRepeatMode(e);
         });
 
-        document.getElementById('queue-autoplay-btn')?.addEventListener('click', () => {
-            const apt = document.getElementById('autoplay-toggle');
-            if (apt) {
-                apt.checked = !apt.checked;
-                apt.dispatchEvent(new Event('change'));
-            }
+        document.getElementById('queue-autoplay-btn')?.addEventListener('click', (e) => {
+            window.toggleAutoPlay(e);
         });
 
         // ── YOUTUBE MUSIC ACCOUNT SYNC LOGIC ──
@@ -9071,7 +9244,7 @@ function onPlayerStateChange(event) {
             const title = document.getElementById('track-title')?.textContent || '';
             const artist = document.getElementById('track-artist')?.textContent || '';
             const query = `${title} ${artist}`.trim();
-            if (!query || query === 'Apple Music Ready to stream') return;
+            if (!query || query === 'Apple Music Ready to stream' || query === 'AxioTune Ready to stream') return;
             openSongContextMenu(e, query);
         };
 
@@ -9085,39 +9258,49 @@ function onPlayerStateChange(event) {
                 if (action === 'play-next' || action === 'add-to-queue' || action === 'like' || action === 'add-to-playlist' || action === 'download' || action === 'share' || action === 'go-to-artist') {
                     if (action === 'play-next') showToast('Adding to Play Next...');
                     else if (action === 'add-to-queue') showToast('Adding to Queue...');
-                    else if (action === 'download') showToast('Preparing MP3 Download...');
+                    else if (action === 'download') showToast('Starting Download...');
                     else if (action === 'go-to-artist') showToast('Finding Artist...');
                     
                     try {
                         const res = await fetch(`/api/search?q=${encodeURIComponent(currentContextQuery)}`);
                         if (res.ok) {
-                            const data = await res.json();
+                            const raw = await res.json();
+                            const data = Array.isArray(raw) ? raw[0] : raw;
+                            if (!data || !data.id) {
+                                showToast('Track not found');
+                                return;
+                            }
                             const songObj = {
                                 title: data.title,
-                                artist: data.uploader,
-                                cover: data.thumbnail,
+                                artist: data.uploader || 'Unknown Artist',
+                                cover: data.thumbnail || '',
+                                thumbnail: data.thumbnail || '',
                                 query: currentContextQuery,
                                 id: data.id,
                                 videoId: data.id
                             };
                             
                             if (action === 'play-next') {
-                                queue.splice(currentQueueIndex + 1, 0, songObj);
+                                if (queueList.length === 0) {
+                                    queueList.push(songObj);
+                                    currentQueueIndex = 0;
+                                } else {
+                                    const insertIdx = Math.max(0, Math.min(queueList.length, currentQueueIndex + 1));
+                                    queueList.splice(insertIdx, 0, songObj);
+                                }
+                                window._preserveQueue = true;
                                 showToast('Added to Play Next');
                                 renderQueue();
                             } else if (action === 'add-to-queue') {
-                                queue.push(songObj);
+                                queueList.push(songObj);
+                                if (currentQueueIndex < 0) currentQueueIndex = 0;
+                                window._preserveQueue = true;
                                 showToast('Added to Queue');
                                 renderQueue();
                             } else if (action === 'like') {
                                 toggleLike(songObj);
                             } else if (action === 'download') {
-                                const a = document.createElement('a');
-                                a.href = `/api/download_mp3?id=${data.id}&title=${encodeURIComponent(data.title + ' ' + data.uploader)}`;
-                                a.download = '';
-                                document.body.appendChild(a);
-                                a.click();
-                                a.remove();
+                                await downloadAndSaveSong(songObj, true);
                             } else if (action === 'add-to-playlist') {
                                 openAddToPlaylistPopup(songObj);
                             } else if (action === 'share') {
@@ -9376,53 +9559,42 @@ function applyLyricsAnimationSettings(settings) {
     const s = settings || getLyricsSettings();
     const root = document.documentElement;
 
-    // Line Bounce: 0 amplitude or lineBounce=false means strictly static
-    const bounceAmp = s.lineBounce ? (s.bounceAmplitude || 0) : 0;
-    const bounceRatio = bounceAmp / 100;
-    const bounceScale = bounceAmp > 0 ? (1 + (0.06 * bounceRatio)).toFixed(3) : '1.000';
-    const bounceY = bounceAmp > 0 ? `-${(2 * bounceRatio).toFixed(1)}px` : '0px';
-    root.style.setProperty('--lrc-bounce-scale', bounceScale);
-    root.style.setProperty('--lrc-bounce-y', bounceY);
+    // Preserve BetterLyrics/Unison built-in word bounce/wave untouched; line-level extra bounce removed
+    root.style.setProperty('--lrc-bounce-scale', '1.000');
+    root.style.setProperty('--lrc-bounce-y', '0px');
 
     const transitionMode = (typeof appSettings !== 'undefined' && appSettings?.lyricsTransition) || root.dataset.lyricsTransition || 'cinematic';
     const transitionBaseScale = transitionMode === 'spring' ? 0.97 : transitionMode === 'slide' ? 0.965 : transitionMode === 'cinematic' ? 0.968 : 0.96;
-    const effectiveActiveScale = bounceAmp > 0 ? Math.min(1.015, transitionBaseScale + 0.03 * bounceRatio) : transitionBaseScale;
-    root.style.setProperty('--axio-lrc-transition-scale', effectiveActiveScale.toFixed(3));
+    root.style.setProperty('--axio-lrc-transition-scale', transitionBaseScale.toFixed(3));
 
-    // Bridge Bounce to @braccato/core: ALWAYS preserve Unison's natural word/letter wave at rest,
-    // and layer extra line scale + word bounce when Bounce Amplitude > 0.
-    if (bounceAmp > 0) {
-        root.style.setProperty('--axio-lrc-animate-scale', '1');
-        root.style.setProperty('--axio-lrc-animate-wobble', '1');
-        root.style.setProperty('--axio-lrc-active-scale', (1 + 0.045 * bounceRatio).toFixed(3));
-        root.style.setProperty('--axio-lrc-wave-peak', `translateY(-${(0.055 * Math.max(1, bounceRatio)).toFixed(3)}em)`);
-        root.style.setProperty('--axio-lrc-wave-settle', `translateY(-${(0.02 * Math.max(1, bounceRatio)).toFixed(3)}em)`);
-        root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
-        root.style.setProperty('--axio-lrc-wobble-peak', `translateX(${(0.05 * bounceRatio).toFixed(3)}em) scaleX(${(1 + 0.025 * bounceRatio).toFixed(3)})`);
-        root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
-        root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
-    } else {
-        root.style.setProperty('--axio-lrc-animate-scale', '0');
-        root.style.setProperty('--axio-lrc-animate-wobble', '1');
-        root.style.setProperty('--axio-lrc-active-scale', '1');
-        root.style.setProperty('--axio-lrc-wave-peak', 'translateY(-0.045em)');
-        root.style.setProperty('--axio-lrc-wave-settle', 'translateY(-0.015em)');
-        root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
-        root.style.setProperty('--axio-lrc-wobble-peak', 'translateX(0.025em) scaleX(1.014)');
-        root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
-        root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
-    }
+    root.style.setProperty('--axio-lrc-animate-scale', '0');
+    root.style.setProperty('--axio-lrc-animate-wobble', '1');
+    root.style.setProperty('--axio-lrc-active-scale', '1');
+    root.style.setProperty('--axio-lrc-wave-peak', 'translateY(-0.045em)');
+    root.style.setProperty('--axio-lrc-wave-settle', 'translateY(-0.015em)');
+    root.style.setProperty('--axio-lrc-wobble-from', 'scaleX(1)');
+    root.style.setProperty('--axio-lrc-wobble-peak', 'translateX(0.025em) scaleX(1.014)');
+    root.style.setProperty('--axio-lrc-wobble-settle', 'translateX(0) scaleX(1)');
+    root.style.setProperty('--axio-lrc-wobble-to', 'scaleX(1)');
 
-    // Glow Intensity (35% calibrated default -> visible luminous word glow matching demo)
-    const glowPct = (s.glowIntensity !== undefined ? s.glowIntensity : 35) / 100;
-    const glowRadius = `${Math.round(12 * glowPct)}px`;
-    const glowOpacity = (0.85 * glowPct).toFixed(2);
-    root.style.setProperty('--lrc-glow-radius', glowRadius);
-    root.style.setProperty('--lrc-glow-opacity', glowOpacity);
+    // Glow Intensity + Neon Glow Preset -> unified radiant word & line glow
+    const isGlowStyle = (typeof appSettings !== 'undefined' && appSettings?.lyricsStyle === 'glow');
+    const rawGlowPct = (s.glowIntensity !== undefined ? s.glowIntensity : 35) / 100;
+    const glowPct = isGlowStyle ? Math.max(0.65, rawGlowPct) : rawGlowPct;
+    const remFrom = glowPct > 0.01 ? (0.35 + glowPct * 0.95) : 0;
+    const remTo = glowPct > 0.01 ? (remFrom * 0.55) : 0;
+    const glowAlpha = Math.min(1, 0.4 + 0.45 * glowPct);
+
+    root.style.setProperty('--lrc-glow-radius', glowPct > 0.01 ? `${Math.round(14 * glowPct)}px` : '0px');
+    root.style.setProperty('--lrc-glow-opacity', (0.85 * glowPct).toFixed(2));
     root.style.setProperty('--axio-lrc-animate-glow', glowPct > 0.01 ? '1' : '0');
-    root.style.setProperty('--axio-lrc-glow-radius', `${(0.95 * Math.max(0.35, glowPct)).toFixed(2)}rem`);
+    root.style.setProperty('--axio-lrc-glow-radius', `${remFrom.toFixed(2)}rem`);
+    root.style.setProperty('--axio-lrc-glow-radius-to', `${remTo.toFixed(2)}rem`);
     root.style.setProperty('--axio-lrc-glow-color', glowPct > 0.01
-        ? `color(display-p3 1 1 1 / ${Math.min(1, 0.35 + 0.5 * glowPct).toFixed(3)})`
+        ? `color(display-p3 1 1 1 / ${glowAlpha.toFixed(3)})`
+        : 'transparent');
+    root.style.setProperty('--axio-lrc-glow-color-strong', glowPct > 0.01
+        ? `color(display-p3 1 1 1 / ${Math.min(1, glowAlpha + 0.14).toFixed(3)})`
         : 'transparent');
 
     // Fill Smoothness (20px full smoothness default)
@@ -9433,68 +9605,21 @@ function applyLyricsAnimationSettings(settings) {
     const swipeEndTo = swipeStartTo + fadeEdge;
     root.style.setProperty('--axio-lrc-swipe-start-to', swipeStartTo.toFixed(3));
     root.style.setProperty('--axio-lrc-swipe-end-to', swipeEndTo.toFixed(3));
+
+    if (window.AxioBraccato?.reapplyTheme) {
+        clearTimeout(window._axioGlowThemeTimer);
+        window._axioGlowThemeTimer = setTimeout(() => window.AxioBraccato?.reapplyTheme?.(), 50);
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     const lyricsSet = getLyricsSettings();
     applyLyricsAnimationSettings(lyricsSet);
 
-    const toggle = document.getElementById('lrc-bounce-toggle');
-    const ampSlider = document.getElementById('lrc-bounce-amp');
-    const ampVal = document.getElementById('lrc-bounce-amp-val');
-    const bounceOffBtn = document.getElementById('lrc-bounce-off-btn');
     const glowSlider = document.getElementById('lrc-glow-intensity');
     const glowVal = document.getElementById('lrc-glow-intensity-val');
     const fillSlider = document.getElementById('lrc-fill-smoothness');
     const fillVal = document.getElementById('lrc-fill-smoothness-val');
-
-    function syncBounceUI(enabled, amp) {
-        if (toggle) toggle.checked = enabled && amp > 0;
-        if (ampSlider) ampSlider.value = amp;
-        if (ampVal) {
-            ampVal.textContent = amp === 0 || !enabled ? '0% (Off)' : `${amp}%`;
-        }
-    }
-
-    if (toggle) {
-        toggle.checked = lyricsSet.lineBounce && lyricsSet.bounceAmplitude > 0;
-        toggle.addEventListener('change', (e) => {
-            const current = getLyricsSettings();
-            current.lineBounce = e.target.checked;
-            if (!e.target.checked) {
-                current.bounceAmplitude = 0;
-            } else if (current.bounceAmplitude === 0) {
-                current.bounceAmplitude = 100;
-            }
-            syncBounceUI(current.lineBounce, current.bounceAmplitude);
-            saveLyricsSettings(current);
-            applyLyricsAnimationSettings(current);
-        });
-    }
-
-    if (ampSlider && ampVal) {
-        syncBounceUI(lyricsSet.lineBounce, lyricsSet.bounceAmplitude);
-        ampSlider.addEventListener('input', (e) => {
-            const val = parseInt(e.target.value, 10);
-            const current = getLyricsSettings();
-            current.bounceAmplitude = val;
-            current.lineBounce = val > 0;
-            syncBounceUI(current.lineBounce, val);
-            saveLyricsSettings(current);
-            applyLyricsAnimationSettings(current);
-        });
-    }
-
-    if (bounceOffBtn) {
-        bounceOffBtn.addEventListener('click', () => {
-            const current = getLyricsSettings();
-            current.lineBounce = false;
-            current.bounceAmplitude = 0;
-            syncBounceUI(false, 0);
-            saveLyricsSettings(current);
-            applyLyricsAnimationSettings(current);
-        });
-    }
 
     if (glowSlider && glowVal) {
         glowSlider.value = lyricsSet.glowIntensity;
@@ -9691,7 +9816,6 @@ window.fetchArtistAllSongs = async function(browseId, artistName) {
 
 // PWA Install Logic
 window.deferredPrompt = null;
-if(window.toggleDownloadMenu) window.toggleDownloadMenu();
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
@@ -9723,14 +9847,14 @@ window.toggleDownloadMenu = function(e) {
     }
 };
 
-window.showMobileInstallAlert = function() { window.toggleDownloadMenu(); window.open('https://github.com/adarshshukla/apple-music-clone/releases', '_blank'); };
+window.showMobileInstallAlert = function() { window.toggleDownloadMenu(); window.open('https://github.com/Axion-Builds/AxioTune/releases', '_blank'); };
 
 window.installPWA = async function() { if(!window.deferredPrompt) return; window.deferredPrompt.prompt(); await window.deferredPrompt.userChoice; window.deferredPrompt = null; };
 
 
 
 window.downloadAppFor = function(os) {
-    const githubReleasesLink = 'https://github.com/adarshshukla/apple-music-clone/releases';
+    const githubReleasesLink = 'https://github.com/Axion-Builds/AxioTune/releases';
     window.open(githubReleasesLink, '_blank');
 };
 
@@ -9801,14 +9925,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Loading shared song...');
             const res = await fetch(`/api/search?q=${sharedSongId}`);
             if (res.ok) {
-                const results = await res.json();
-                if (results && results.length > 0) {
-                    const data = results[0];
+                const raw = await res.json();
+                const data = Array.isArray(raw) ? raw[0] : raw;
+                if (data && data.id) {
                     const songObj = {
                         title: data.title,
                         artist: data.uploader || 'Unknown Artist',
                         cover: data.thumbnail || '',
-                        query: data.title + ' ' + (data.uploader || ''),
+                        query: (data.title || '') + ' ' + (data.uploader || ''),
                         id: data.id,
                         videoId: data.id
                     };

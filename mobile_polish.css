@@ -1338,6 +1338,25 @@
         transform: scale(0.92) !important;
         background: rgba(255, 255, 255, 0.22) !important;
     }
+    html body .active-screen #playlist-exit-btn {
+        padding: 0 !important;
+    }
+    html body .active-screen #playlist-exit-btn span {
+        display: none !important;
+    }
+    html body .active-screen #playlist-exit-btn svg {
+        flex-shrink: 0 !important;
+    }
+    html body #playlist-full-screen .playlist-nav-right .pl-nav-action-btn span {
+        display: none !important;
+    }
+    html body #playlist-full-screen .playlist-nav-right .pl-nav-action-btn {
+        width: 36px !important;
+        height: 36px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+        border-radius: 50% !important;
+    }
     html body .screen-back-btn svg,
     html body #search-back-btn svg,
     html body #playlist-exit-btn svg {

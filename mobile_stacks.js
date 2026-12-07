@@ -251,9 +251,9 @@
         if (!videoId && !query) return [];
         try {
             if (videoId) {
-                const res = await fetch('/api/recommendations?video_id=' + encodeURIComponent(videoId));
+                const res = await fetch('/api/recommendations?videoId=' + encodeURIComponent(videoId));
                 const data = await res.json();
-                const list = data.tracks || data.results || (data.section && data.section.contents);
+                const list = data.recommendations || data.tracks || data.results || (data.section && data.section.contents);
                 if (Array.isArray(list) && list.length > 0) {
                     return list.map((item, idx) => formatTrack(item, CURATED_LIBRARY[idx % CURATED_LIBRARY.length].c)).filter(Boolean);
                 }
@@ -261,7 +261,7 @@
             if (query) {
                 const res = await fetch('/api/search?q=' + encodeURIComponent(query));
                 const data = await res.json();
-                const list = data.tracks || data.results;
+                const list = Array.isArray(data) ? data : (data.tracks || data.results || (data && data.id ? [data] : null));
                 if (Array.isArray(list) && list.length > 0) {
                     return list.map((item, idx) => formatTrack(item, CURATED_LIBRARY[idx % CURATED_LIBRARY.length].c)).filter(Boolean);
                 }

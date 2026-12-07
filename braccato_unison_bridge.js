@@ -59,8 +59,9 @@ blyrics-letter-wave = true;
 	--blyrics-animate-line-scale: var(--axio-lrc-animate-scale, 1);
 	--blyrics-animate-word-wobble: var(--axio-lrc-animate-wobble, 1);
 	--blyrics-animate-highlight-glow: var(--axio-lrc-animate-glow, 1);
-	--blyrics-glow-color: var(--axio-lrc-glow-color, color(display-p3 1 1 1 / 0.45));
-	--blyrics-highlight-glow-radius-from: var(--axio-lrc-glow-radius, 0.55rem);
+	--blyrics-glow-color: var(--axio-lrc-glow-color, color(display-p3 1 1 1 / 0.65));
+	--blyrics-highlight-glow-radius-from: var(--axio-lrc-glow-radius, 0.72rem);
+	--blyrics-highlight-glow-radius-to: var(--axio-lrc-glow-radius-to, 0.36rem);
 	--blyrics-word-wobble-transform-from: var(--axio-lrc-wobble-from, scaleX(1));
 	--blyrics-word-wobble-transform-peak: var(--axio-lrc-wobble-peak, translateX(0.03em) scaleX(1.015));
 	--blyrics-word-wobble-transform-settle: var(--axio-lrc-wobble-settle, translateX(0) scaleX(1));
@@ -143,11 +144,11 @@ blyrics-letter-wave = true;
 }
 
 .blyrics-word-highlight {
-	--blyrics-glow-color: color(display-p3 1 1 1 / 0.0001);
+	--blyrics-glow-color: var(--axio-lrc-glow-color, color(display-p3 1 1 1 / 0.65));
 }
 
 .blyrics-word-highlight[data-long-word] {
-	--blyrics-glow-color: color(display-p3 1 1 1 / 1);
+	--blyrics-glow-color: var(--axio-lrc-glow-color-strong, color(display-p3 1 1 1 / 0.95));
 }
 
 /* AxioTune Line Transition Animation Presets (Pure CSS transitions triggered strictly at vocal timestamp) */
