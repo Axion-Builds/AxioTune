@@ -55,7 +55,7 @@
     <!-- Load YouTube IFrame API asynchronously without blocking HTML parsing -->
     <script src="https://www.youtube.com/iframe_api" async></script>
     
-    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=367">
+    <link rel="stylesheet" href="style_mobile_fix_v4.css?v=368">
     <link rel="stylesheet" href="desktop_stacks.css?v=4" media="(min-width: 769px)">
     <link rel="stylesheet" href="braccato_unison.css?v=1">
     <link rel="manifest" href="manifest.json">
@@ -1515,12 +1515,24 @@
         };
 
         window.dismissLoginPortal = function(forceSkipOnboarding = false) {
-            try { localStorage.setItem('axio_login_dismissed', 'true'); } catch(e){}
+            try {
+                localStorage.setItem('axio_login_dismissed', 'true');
+                if (!localStorage.getItem('axio_user_session')) {
+                    localStorage.setItem('axio_user_session', window.isYtmSynced ? 'ytm' : 'guest');
+                }
+            } catch(e){}
             loginScreen.classList.add('login-dismissed');
             if (pollInterval) {
                 clearInterval(pollInterval);
                 pollInterval = null;
                 fetch('/api/auth/cancel_login', { method: 'POST' }).catch(() => {});
+            }
+            if (!forceSkipOnboarding) {
+                setTimeout(function() {
+                    if (typeof window.maybeOpenTasteOnboarding === 'function') {
+                        window.maybeOpenTasteOnboarding();
+                    }
+                }, 260);
             }
         };
 
@@ -1536,6 +1548,10 @@
                 const data = await res.json();
                 if (data.synced) {
                     window.isYtmSynced = true;
+                    try {
+                        localStorage.setItem('axio_user_session', 'ytm');
+                        localStorage.setItem('axio_login_dismissed', 'true');
+                    } catch(e){}
                     if (statusBox) {
                         statusBox.style.display = 'block';
                         statusBox.style.background = 'rgba(40, 205, 65, 0.15)';
@@ -1607,68 +1623,98 @@
                 pollInterval = null;
                 fetch('/api/auth/cancel_login', { method: 'POST' }).catch(() => {});
             }
+            try {
+                localStorage.setItem('axio_user_session', 'guest');
+                localStorage.setItem('axio_login_dismissed', 'true');
+            } catch(e){}
+            window.isYtmSynced = false;
+            if (typeof checkSyncStatus === 'function') checkSyncStatus();
             if (statusEl) {
                 statusEl.style.color = '#C4B9AD';
-                statusEl.textContent = '🎧 Continuing as guest... Opening Engine Activation...';
+                statusEl.textContent = 'Continuing as guest...';
             }
             setTimeout(function() {
                 window.dismissLoginPortal(false);
-            }, 300);
+            }, 220);
         });
+
+        function hasClientAuthDecision() {
+            try {
+                if (window.location.hash && window.location.hash.startsWith('#sync_cookie=')) return true;
+                return (
+                    localStorage.getItem('axio_login_dismissed') === 'true' ||
+                    localStorage.getItem('axio_user_session') === 'ytm' ||
+                    localStorage.getItem('axio_user_session') === 'guest' ||
+                    !!localStorage.getItem('axio_ytm_cookie')
+                );
+            } catch(e) {
+                return false;
+            }
+        }
 
         function checkShowWelcome() {
             try {
-                // If the user has never logged in and never dismissed the welcome portal:
-                const dismissed = localStorage.getItem('axio_login_dismissed');
-                if (!dismissed) {
+                if (!hasClientAuthDecision()) {
                     window.openLoginPortal();
+                } else {
+                    window.dismissLoginPortal(false);
                 }
             } catch(e) {}
         }
 
-        // Initial session check
+        // Initial session check: require an explicit local session/dismissal per browser,
+        // even when the server host has global credentials configured for playback/search.
         fetch('/api/auth/status')
             .then(res => res.json())
             .then(data => {
-                if (data.synced) {
+                const savedCookie = localStorage.getItem('axio_ytm_cookie');
+                const clientSession = localStorage.getItem('axio_user_session');
+                const clientYtmAuthed = clientSession === 'ytm' || !!savedCookie;
+                const clientChosen = hasClientAuthDecision();
+
+                if (data.synced && clientYtmAuthed) {
                     window.isYtmSynced = true;
                     if (statusEl) {
                         statusEl.style.color = '#28cd41';
                         statusEl.textContent = `Welcome back, ${data.user?.name || 'User'}! Loading soundscape...`;
                     }
                     setTimeout(function() {
-                        window.dismissLoginPortal(true);
-                    }, 800);
-                } else {
-                    const savedCookie = localStorage.getItem('axio_ytm_cookie');
-                    if (savedCookie) {
-                        fetch('/api/sync_bookmark', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ cookie: savedCookie })
-                        })
-                        .then(r => r.json())
-                        .then(resData => {
-                            if (resData.status === 'success') {
-                                window.isYtmSynced = true;
-                                if (statusEl) {
-                                    statusEl.style.color = '#28cd41';
-                                    statusEl.textContent = `Welcome back, ${resData.user?.name || 'User'}! Restored synced session.`;
-                                }
-                                setTimeout(() => window.dismissLoginPortal(true), 600);
-                            } else {
-                                window.isYtmSynced = false;
-                                checkShowWelcome();
+                        window.dismissLoginPortal(false);
+                    }, 500);
+                } else if (clientChosen) {
+                    window.isYtmSynced = false;
+                    window.dismissLoginPortal(false);
+                } else if (!data.synced && savedCookie) {
+                    fetch('/api/sync_bookmark', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ cookie: savedCookie })
+                    })
+                    .then(r => r.json())
+                    .then(resData => {
+                        if (resData.status === 'success') {
+                            window.isYtmSynced = true;
+                            try {
+                                localStorage.setItem('axio_user_session', 'ytm');
+                                localStorage.setItem('axio_login_dismissed', 'true');
+                            } catch(e){}
+                            if (statusEl) {
+                                statusEl.style.color = '#28cd41';
+                                statusEl.textContent = `Welcome back, ${resData.user?.name || 'User'}! Restored synced session.`;
                             }
-                        })
-                        .catch(() => {
+                            setTimeout(() => window.dismissLoginPortal(false), 500);
+                        } else {
                             window.isYtmSynced = false;
                             checkShowWelcome();
-                        });
-                    } else {
+                        }
+                    })
+                    .catch(() => {
                         window.isYtmSynced = false;
                         checkShowWelcome();
-                    }
+                    });
+                } else {
+                    window.isYtmSynced = false;
+                    checkShowWelcome();
                 }
             })
             .catch(() => {
@@ -1713,6 +1759,11 @@
                             } else if (pData.status === 'success') {
                                 clearInterval(pollInterval);
                                 pollInterval = null;
+                                window.isYtmSynced = true;
+                                try {
+                                    localStorage.setItem('axio_user_session', 'ytm');
+                                    localStorage.setItem('axio_login_dismissed', 'true');
+                                } catch(e){}
                                 if (statusEl) {
                                     statusEl.style.color = '#28cd41';
                                     statusEl.textContent = `🎉 Welcome, ${pData.user?.name || 'User'}! Syncing your library...`;
@@ -1722,9 +1773,9 @@
                                 if (typeof fetchLibraryData === 'function') fetchLibraryData();
                                 if (typeof loadTrendingFeeds === 'function') loadTrendingFeeds();
                                 setTimeout(function() {
-                                    window.dismissLoginPortal();
+                                    window.dismissLoginPortal(false);
                                     allBtns.forEach(b => b.disabled = false);
-                                }, 1200);
+                                }, 900);
                             } else if (pData.status === 'manual_required') {
                                 clearInterval(pollInterval);
                                 pollInterval = null;
@@ -3600,6 +3651,13 @@
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left">
+                                <div class="settings-row-label">Music Taste Profile</div>
+                                <div class="settings-row-desc">Update your favorite artists & genres for Quick Picks and Home feed</div>
+                            </div>
+                            <button class="settings-btn" id="tune-taste-btn" onclick="if(typeof window.openTasteOnboarding==='function') window.openTasteOnboarding(true);">Tune Taste</button>
+                        </div>
+                        <div class="settings-row">
+                            <div class="settings-row-left">
                                 <div class="settings-row-label">Reset All Settings</div>
                                 <div class="settings-row-desc">Revert all preferences to factory defaults</div>
                             </div>
@@ -3763,6 +3821,49 @@
         </div>
     </div>
 
+    <!-- Taste Onboarding Modal (First-Visit Artist & Genre Picker) -->
+    <div id="axio-taste-onboarding" class="axio-taste-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="taste-modal-title">
+        <div class="axio-taste-card">
+            <div class="axio-taste-header">
+                <div class="axio-taste-kicker">INITIAL SOUND PROFILE</div>
+                <h2 id="taste-modal-title" class="axio-taste-title">What artists & music do you like?</h2>
+                <p class="axio-taste-subtitle">Pick a few favorites so we can tailor Quick Picks and your home feed right away.</p>
+            </div>
+
+            <div class="axio-taste-body">
+                <div class="axio-taste-section">
+                    <div class="axio-taste-section-head">
+                        <span class="axio-taste-label">Favorite Artists</span>
+                        <span class="axio-taste-hint">Tap to pick or search any artist</span>
+                    </div>
+                    <div class="axio-taste-search-wrap">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="20" y1="20" x2="16.4" y2="16.4"/></svg>
+                        <input type="text" id="taste-artist-search" placeholder="Search artist (e.g. Pritam, The Weeknd, Drake...)" autocomplete="off">
+                        <button type="button" id="taste-artist-search-clear" class="axio-taste-clear hidden" aria-label="Clear artist search">✕</button>
+                    </div>
+                    <div id="taste-artist-search-results" class="axio-taste-search-results hidden"></div>
+                    <div id="taste-artists-grid" class="axio-taste-artists-grid"></div>
+                </div>
+
+                <div class="axio-taste-section">
+                    <div class="axio-taste-section-head">
+                        <span class="axio-taste-label">Genres & Vibes</span>
+                        <span class="axio-taste-hint">Select styles you enjoy</span>
+                    </div>
+                    <div id="taste-genres-grid" class="axio-taste-genres-grid"></div>
+                </div>
+            </div>
+
+            <div class="axio-taste-footer">
+                <div id="taste-selection-summary" class="axio-taste-summary">Pick artists or genres, or skip for general picks</div>
+                <div class="axio-taste-actions">
+                    <button type="button" id="taste-skip-btn" class="axio-taste-btn-ghost">Skip for now</button>
+                    <button type="button" id="taste-save-btn" class="axio-taste-btn-primary">Build My Feed</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Native BitChord-Style Mobile Bottom Navigation Bar (Hidden on desktop min-width: 769px) -->
     <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button class="mbn-tab active" id="mbn-tab-home" data-tab="home" onclick="if(typeof showHome==='function') showHome();">
@@ -3783,7 +3884,7 @@
     </nav>
 
     <script src="braccato_unison_bundle.js?v=12"></script>
-    <script src="app_v3.js?v=354"></script>
+    <script src="app_v3.js?v=355"></script>
     <script src="desktop_stacks.js?v=5" defer></script>
     <script src="mobile_stacks.js?v=11" defer></script>
     <script>

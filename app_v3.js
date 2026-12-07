@@ -6485,6 +6485,20 @@ function onPlayerStateChange(event) {
                 return [];
             }
         }
+        function getTastePreferences() {
+            try {
+                const raw = JSON.parse(localStorage.getItem('axio_taste_prefs') || 'null');
+                if (raw && typeof raw === 'object') {
+                    return {
+                        artists: Array.isArray(raw.artists) ? raw.artists.filter(Boolean).slice(0, 8) : [],
+                        genres: Array.isArray(raw.genres) ? raw.genres.filter(Boolean).slice(0, 6) : []
+                    };
+                }
+            } catch(e) {}
+            return { artists: [], genres: [] };
+        }
+        window.getTastePreferences = getTastePreferences;
+
         window.getTasteSeeds = getTasteSeeds;
 
         window.refreshQuickPicks = async function(event) {
@@ -6499,11 +6513,14 @@ function onPlayerStateChange(event) {
             if (!container) return;
             try {
                 const seeds = getTasteSeeds();
+                const tastePrefs = getTastePreferences();
                 const historyList = (typeof getHistoryList === 'function' ? getHistoryList() : []);
                 const historyVids = historyList.map(h => h.videoId || h.id).filter(Boolean).slice(0, 40);
                 let url = `/api/quick_picks?refresh=true`;
                 if (seeds.length > 0) url += `&seeds=${encodeURIComponent(seeds.join(','))}`;
                 if (historyVids.length > 0) url += `&history=${encodeURIComponent(historyVids.join(','))}`;
+                if (tastePrefs.artists.length > 0) url += `&taste_artists=${encodeURIComponent(tastePrefs.artists.join(','))}`;
+                if (tastePrefs.genres.length > 0) url += `&taste_genres=${encodeURIComponent(tastePrefs.genres.join(','))}`;
                 const res = await fetch(url);
                 if (res.ok) {
                     const data = await res.json();
@@ -6518,7 +6535,7 @@ function onPlayerStateChange(event) {
         };
 
         // --- AUTO-TRENDING & PERSONALIZATION ---
-        async function loadTrendingFeeds() {
+        async function loadTrendingFeeds(forceRefresh = false) {
             try {
                 // Populate Jump Back In, Your Taste Mix, Because rows
                 refreshHomePersonalization();
@@ -6529,13 +6546,17 @@ function onPlayerStateChange(event) {
                 if (!dynamicContainer) return;
                 dynamicContainer.innerHTML = '<div class="empty-state loading-state-wrapper" style="padding:40px;">' + TERMINAL_LOADER_HTML + '</div>';
                 
-                // Smart Hybrid Seeds: extract user's top played/liked songs for personalized Quick Picks
+                // Smart Hybrid Seeds: extract user's top played/liked songs + onboarding taste for personalized Quick Picks
                 const seeds = getTasteSeeds();
+                const tastePrefs = getTastePreferences();
                 const historyList = (typeof getHistoryList === 'function' ? getHistoryList() : []);
                 const historyVids = historyList.map(h => h.videoId || h.id).filter(Boolean).slice(0, 40);
                 const params = [];
                 if (seeds.length > 0) params.push(`seeds=${encodeURIComponent(seeds.join(','))}`);
                 if (historyVids.length > 0) params.push(`history=${encodeURIComponent(historyVids.join(','))}`);
+                if (tastePrefs.artists.length > 0) params.push(`taste_artists=${encodeURIComponent(tastePrefs.artists.join(','))}`);
+                if (tastePrefs.genres.length > 0) params.push(`taste_genres=${encodeURIComponent(tastePrefs.genres.join(','))}`);
+                if (forceRefresh) params.push('refresh=true');
                 const homeUrl = params.length > 0 ? `/api/home?${params.join('&')}` : '/api/home';
                 const res = await fetch(homeUrl);
                 const data = await res.json();
@@ -6616,6 +6637,7 @@ function onPlayerStateChange(event) {
                 }
             }
         }
+        window.loadTrendingFeeds = loadTrendingFeeds;
 
         // ══════════════════════════════════════════════════════════════════════════
         // 🎵 3D COVER FLOW ENGINE (Quick Picks)
@@ -7305,6 +7327,7 @@ function onPlayerStateChange(event) {
         }
 
         populateHomeTopArtists();
+        window.populateHomeTopArtists = populateHomeTopArtists;
 
         // ── SMART RECOMMENDATION ENGINE ──
         // 1) Taste Mix: picks 5 diverse songs from history, fetches recs for each, shuffles all together
@@ -9033,12 +9056,18 @@ function onPlayerStateChange(event) {
             try {
                 const res = await fetch('/api/auth/status');
                 const data = await res.json();
-                if (data.synced) {
+                const hasClientYtm = localStorage.getItem('axio_user_session') === 'ytm' || !!localStorage.getItem('axio_ytm_cookie');
+                if (data.synced && hasClientYtm) {
                     if (syncDot) syncDot.style.background = '#28cd41'; // Green
                     const userGreeting = data.user && data.user.name ? `Synced as ${data.user.name} (${data.user.handle || 'YouTube Music'})` : 'Synced with your YouTube Music Account!';
                     if (syncText) syncText.textContent = userGreeting;
                     if (syncForm) syncForm.style.display = 'none';
                     if (unsyncForm) unsyncForm.style.display = 'flex';
+                } else if (data.synced && !hasClientYtm) {
+                    if (syncDot) syncDot.style.background = '#ff476d';
+                    if (syncText) syncText.textContent = 'Running in Guest Mode — Sign in to link your YTM library';
+                    if (syncForm) syncForm.style.display = 'flex';
+                    if (unsyncForm) unsyncForm.style.display = 'none';
                 } else {
                     const savedCookie = localStorage.getItem('axio_ytm_cookie');
                     if (savedCookie) {
@@ -9068,6 +9097,7 @@ function onPlayerStateChange(event) {
                 console.error("Error checking sync status:", e);
             }
         }
+        window.checkSyncStatus = checkSyncStatus;
 
         syncBtn?.addEventListener('click', async () => {
             const headersVal = syncHeadersInput?.value?.strip ? syncHeadersInput.value.strip() : syncHeadersInput?.value?.trim();
@@ -9088,6 +9118,11 @@ function onPlayerStateChange(event) {
                 });
                 const data = await res.json();
                 if (data.status === 'success') {
+                    try {
+                        localStorage.setItem('axio_user_session', 'ytm');
+                        localStorage.setItem('axio_login_dismissed', 'true');
+                    } catch(e){}
+                    window.isYtmSynced = true;
                     showToast("Account Synced! Syncing Library...");
                     try { await fetch('/api/sync_library', {method: 'POST'}); } catch(e){}
                     if (syncHeadersInput) syncHeadersInput.value = '';
@@ -9111,6 +9146,8 @@ function onPlayerStateChange(event) {
 
             try {
                 localStorage.removeItem('axio_ytm_cookie');
+                localStorage.setItem('axio_user_session', 'guest');
+                window.isYtmSynced = false;
                 const res = await fetch('/api/unsync', { method: 'POST' });
                 const data = await res.json();
                 showToast("☁️ Account Disconnected!");
@@ -9162,6 +9199,8 @@ function onPlayerStateChange(event) {
                 if (data.status === 'success') {
                     // Persist for seamless auto-reconnect across Render deploys & restarts
                     localStorage.setItem('axio_ytm_cookie', cookieVal);
+                    localStorage.setItem('axio_user_session', 'ytm');
+                    localStorage.setItem('axio_login_dismissed', 'true');
                     // Alert other tabs (like the main streamer tab) to auto-reload feeds
                     localStorage.setItem('ytm_sync_trigger', Date.now());
                     
@@ -11219,4 +11258,329 @@ window.AxioLivePoster = (function () {
     clear: clearVideo,
     syncPlaybackState
   };
+})();
+
+(function initAxioTasteOnboarding() {
+  const STARTER_ARTISTS = [
+    { name: 'The Weeknd', thumb: 'https://lh3.googleusercontent.com/U-SAmNOu4TynE818gLCfKsuHZ0U5YNEtO9mrjSI9WCCKERs98LzrCal5kajBBTQNwdcisoB2Bn-pHp4=w540-h540-p-l90-rj', browseId: 'UClYV6hHlupm_S_ObS1W-DYw' },
+    { name: 'Arijit Singh', thumb: 'https://lh3.googleusercontent.com/W_yOqnKSDYyeVOY_AsXhuAtb6rW3vCL3GtJ9DA1GxWOrJfyeSOqzvTv_TkFHijdkVPXWutASBlRFPg=w540-h540-p-l90-rj', browseId: 'UCDxKh1gFWeYsqePvgVzmPoQ' },
+    { name: 'Taylor Swift', thumb: 'https://yt3.googleusercontent.com/RCpTA6EXJQyjVFDosWOKa2SMmqkua_lA9mHPDWWciLwgqpZLz-k8rXWRF_367trrQ7up9BUwCbk6kRk=w540-h540-p-l90-rj', browseId: 'UCPC0L1d253x-KuMNwa05TpA' },
+    { name: 'Seedhe Maut', thumb: 'https://yt3.googleusercontent.com/DUcKt_1YaJ_48_T_hlxWg285BGKkTfwNdzKRV82G-gHZVerUQ8FD8Dl2hkqHLUirrJDnG4C3RA=w540-h540-p-l90-rj', browseId: 'UCL0-89BZ7NWvJfmwDunDJ-A' },
+    { name: 'Karan Aujla', thumb: 'https://lh3.googleusercontent.com/k7sgqqcV5VScaMZtTmS8W_tfouLVBpgyJII0epYE2Vjw1-zzhGgUCV51aHxZn6cmZKKJgUfNlIVpZg=w540-h540-p-l90-rj', browseId: 'UCSmK5WX5U4gdtebWjoL81og' },
+    { name: 'Travis Scott', thumb: 'https://yt3.googleusercontent.com/r9k_FpAswxhQnl_cudiaT2ocWFccR6SzEFXgZ9a12iR5eDPSILlIL2EQewyQ-yYSt1JFyH1pqnoBXxs=w540-h540-p-l90-rj', browseId: 'UCf_gP4AMRSgAfyzbkeS9k4g' },
+    { name: 'Diljit Dosanjh', thumb: 'https://yt3.googleusercontent.com/7EYXXMXY594V8y4sZT2aawmdKgDAGTu5jNm9C-HpR3jY9cZJ0NMxS__nZKBdWZ1PUpJPjc2BAA=w540-h540-p-l90-rj', browseId: 'UCJ2m-WpROlZCiZZID9r7NSQ' },
+    { name: 'AP Dhillon', thumb: 'https://lh3.googleusercontent.com/yJh1MZL2FvtJz3YeDAUhTRpfdUSwdotWw8XmB_An-4coKiVG4pDpUGRAPV7ooqmzBP4HAWrtjPyAfI4=w540-h540-p-l90-rj', browseId: 'UCQmNiXx378nooDuZPA2fTAg' },
+    { name: 'Shreya Ghoshal', thumb: 'https://yt3.ggpht.com/PgINZNe0qVxgMSXKG5vF82bNN4WCC12zgWsz9I7OLs4CLF9Cn0Vxq7Xc1ToupnzXrCv0nKfe3VM=w540-h540-p-l90-rj', browseId: 'UCrC-7fsdTCYeaRBpwA6j-Eg' },
+    { name: 'Talwiinder', thumb: 'https://yt3.googleusercontent.com/0De49y6rapW7TKzBDdTt3U9HnYywH07Aor86krePXqqBEt4ZmLKOY93D54Qr8werS27mhfUWpEI=w540-h540-p-l90-rj', browseId: 'UCz8Qz331jq9EhY0a1iw67wQ' },
+    { name: 'Billie Eilish', thumb: '', browseId: '' },
+    { name: 'Kendrick Lamar', thumb: '', browseId: '' },
+    { name: 'Tame Impala', thumb: '', browseId: '' },
+    { name: 'Frank Ocean', thumb: '', browseId: '' },
+    { name: 'Pritam', thumb: '', browseId: '' }
+  ];
+
+  const GENRE_OPTIONS = [
+    'Pop',
+    'Hip-Hop & Rap',
+    'Indie & Alternative',
+    'R&B / Soul',
+    'Desi & Bollywood',
+    'Punjabi',
+    'Electronic & House',
+    'Rock',
+    'Lo-Fi & Chill',
+    'Acoustic & Jazz'
+  ];
+
+  let artistCatalog = [...STARTER_ARTISTS];
+  const selectedArtists = new Map();
+  const selectedGenres = new Set();
+  let searchDebounceTimer = null;
+
+  function escapeText(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
+
+  function initialsFor(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  function loadStoredTaste() {
+    selectedArtists.clear();
+    selectedGenres.clear();
+    const prefs = typeof window.getTastePreferences === 'function'
+      ? window.getTastePreferences()
+      : { artists: [], genres: [] };
+    let followed = [];
+    try { followed = JSON.parse(localStorage.getItem('followedArtists') || '[]'); } catch(e) {}
+
+    prefs.artists.forEach(name => {
+      const existing = artistCatalog.find(a => a.name.toLowerCase() === name.toLowerCase())
+        || followed.find(f => f && f.name && f.name.toLowerCase() === name.toLowerCase());
+      const entry = existing
+        ? { name: existing.name, thumb: existing.thumb || existing.cover || '', browseId: existing.browseId || '' }
+        : { name, thumb: '', browseId: '' };
+      if (!artistCatalog.some(a => a.name.toLowerCase() === entry.name.toLowerCase())) {
+        artistCatalog.unshift(entry);
+      }
+      selectedArtists.set(entry.name.toLowerCase(), entry);
+    });
+    prefs.genres.forEach(g => selectedGenres.add(g));
+  }
+
+  function updateSummary() {
+    const summaryEl = document.getElementById('taste-selection-summary');
+    const saveBtn = document.getElementById('taste-save-btn');
+    if (!summaryEl) return;
+    const aCount = selectedArtists.size;
+    const gCount = selectedGenres.size;
+    if (aCount === 0 && gCount === 0) {
+      summaryEl.textContent = 'Pick artists or genres, or skip for general picks';
+    } else {
+      summaryEl.textContent = `${aCount} ${aCount === 1 ? 'artist' : 'artists'} · ${gCount} ${gCount === 1 ? 'genre' : 'genres'} selected`;
+    }
+    if (saveBtn) {
+      saveBtn.textContent = (aCount === 0 && gCount === 0) ? 'Continue to Home' : 'Build My Feed';
+    }
+  }
+
+  function renderArtistsGrid() {
+    const grid = document.getElementById('taste-artists-grid');
+    if (!grid) return;
+    grid.innerHTML = artistCatalog.map(art => {
+      const isSelected = selectedArtists.has(art.name.toLowerCase());
+      const safeName = escapeText(art.name);
+      const initText = escapeText(initialsFor(art.name));
+      const avatarHtml = art.thumb
+        ? `<img src="${escapeText(art.thumb)}" alt="${safeName}" loading="lazy" onerror="this.remove();">`
+        : '';
+      return `
+        <button type="button" class="axio-taste-artist-chip ${isSelected ? 'selected' : ''}" data-artist="${safeName}" aria-pressed="${isSelected}">
+          <span class="axio-taste-check" aria-hidden="true">✓</span>
+          <span class="axio-taste-avatar"><span>${initText}</span>${avatarHtml}</span>
+          <span class="axio-taste-artist-name">${safeName}</span>
+        </button>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.axio-taste-artist-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.artist || '';
+        const key = name.toLowerCase();
+        if (selectedArtists.has(key)) {
+          selectedArtists.delete(key);
+        } else {
+          const entry = artistCatalog.find(a => a.name.toLowerCase() === key) || { name, thumb: '', browseId: '' };
+          selectedArtists.set(key, entry);
+        }
+        renderArtistsGrid();
+        updateSummary();
+      });
+    });
+  }
+
+  function renderGenresGrid() {
+    const grid = document.getElementById('taste-genres-grid');
+    if (!grid) return;
+    grid.innerHTML = GENRE_OPTIONS.map(g => {
+      const isSelected = selectedGenres.has(g);
+      const safeG = escapeText(g);
+      return `<button type="button" class="axio-taste-genre-chip ${isSelected ? 'selected' : ''}" data-genre="${safeG}" aria-pressed="${isSelected}">${safeG}</button>`;
+    }).join('');
+
+    grid.querySelectorAll('.axio-taste-genre-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const genre = btn.dataset.genre || '';
+        if (selectedGenres.has(genre)) {
+          selectedGenres.delete(genre);
+        } else {
+          selectedGenres.add(genre);
+        }
+        renderGenresGrid();
+        updateSummary();
+      });
+    });
+  }
+
+  function hideSearchResults() {
+    const resultsEl = document.getElementById('taste-artist-search-results');
+    if (resultsEl) {
+      resultsEl.classList.add('hidden');
+      resultsEl.innerHTML = '';
+    }
+  }
+
+  async function runArtistSearch(query) {
+    const resultsEl = document.getElementById('taste-artist-search-results');
+    if (!resultsEl) return;
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      hideSearchResults();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/suggest?q=${encodeURIComponent(trimmed)}&filter=artist`);
+      const data = await res.json();
+      const list = Array.isArray(data.results) ? data.results.filter(r => r && r.title) : [];
+      if (list.length === 0) {
+        resultsEl.innerHTML = `<div style="padding:10px;font-size:0.84rem;color:rgba(255,255,255,0.5);">No artists found for "${escapeText(trimmed)}"</div>`;
+        resultsEl.classList.remove('hidden');
+        return;
+      }
+      resultsEl.innerHTML = list.slice(0, 6).map(item => {
+        const name = item.title;
+        const picked = selectedArtists.has(name.toLowerCase());
+        const thumb = item.cover || '';
+        const imgTag = thumb ? `<img src="${escapeText(thumb)}" alt="" onerror="this.style.visibility='hidden'">` : '';
+        return `
+          <button type="button" class="axio-taste-search-item" data-name="${escapeText(name)}" data-thumb="${escapeText(thumb)}" data-browse="${escapeText(item.browseId || '')}">
+            ${imgTag}
+            <span class="axio-taste-search-item-meta">${escapeText(name)}</span>
+            <span class="axio-taste-search-item-action">${picked ? 'Selected' : 'Add'}</span>
+          </button>
+        `;
+      }).join('');
+      resultsEl.classList.remove('hidden');
+
+      resultsEl.querySelectorAll('.axio-taste-search-item').forEach(row => {
+        row.addEventListener('click', () => {
+          const entry = {
+            name: row.dataset.name || '',
+            thumb: row.dataset.thumb || '',
+            browseId: row.dataset.browse || ''
+          };
+          const key = entry.name.toLowerCase();
+          if (!artistCatalog.some(a => a.name.toLowerCase() === key)) {
+            artistCatalog.unshift(entry);
+          }
+          selectedArtists.set(key, entry);
+          const input = document.getElementById('taste-artist-search');
+          const clearBtn = document.getElementById('taste-artist-search-clear');
+          if (input) input.value = '';
+          if (clearBtn) clearBtn.classList.add('hidden');
+          hideSearchResults();
+          renderArtistsGrid();
+          updateSummary();
+        });
+      });
+    } catch(e) {
+      hideSearchResults();
+    }
+  }
+
+  window.openTasteOnboarding = function(allowEdit = false) {
+    const overlay = document.getElementById('axio-taste-onboarding');
+    if (!overlay) return;
+    if (!allowEdit && localStorage.getItem('axio_taste_onboarded')) return;
+    loadStoredTaste();
+    renderArtistsGrid();
+    renderGenresGrid();
+    updateSummary();
+    hideSearchResults();
+    overlay.classList.remove('hidden');
+  };
+
+  window.closeTasteOnboarding = function() {
+    const overlay = document.getElementById('axio-taste-onboarding');
+    if (overlay) overlay.classList.add('hidden');
+  };
+
+  window.maybeOpenTasteOnboarding = function() {
+    try {
+      const loginEl = document.getElementById('axio-login-screen');
+      const loginVisible = loginEl && !loginEl.classList.contains('login-dismissed');
+      if (loginVisible) return;
+      if (!localStorage.getItem('axio_taste_onboarded')) {
+        window.openTasteOnboarding(false);
+      }
+    } catch(e) {}
+  };
+
+  function saveTasteAndRefresh(skipped = false) {
+    try {
+      if (skipped && selectedArtists.size === 0 && selectedGenres.size === 0) {
+        localStorage.setItem('axio_taste_onboarded', 'skipped');
+        window.closeTasteOnboarding();
+        return;
+      }
+
+      const artistsList = Array.from(selectedArtists.values());
+      const prefsPayload = {
+        artists: artistsList.map(a => a.name),
+        genres: Array.from(selectedGenres)
+      };
+      localStorage.setItem('axio_taste_prefs', JSON.stringify(prefsPayload));
+      localStorage.setItem('axio_taste_onboarded', 'done');
+
+      if (artistsList.length > 0) {
+        let followed = [];
+        try { followed = JSON.parse(localStorage.getItem('followedArtists') || '[]'); } catch(e) {}
+        artistsList.forEach(art => {
+          const exists = followed.some(f => f && f.name && f.name.toLowerCase() === art.name.toLowerCase());
+          if (!exists) {
+            followed.push({ name: art.name, thumb: art.thumb || '', browseId: art.browseId || '' });
+          }
+        });
+        localStorage.setItem('followedArtists', JSON.stringify(followed));
+      }
+
+      window.closeTasteOnboarding();
+      if (typeof window.populateHomeTopArtists === 'function') window.populateHomeTopArtists();
+      if (typeof window.loadTrendingFeeds === 'function') window.loadTrendingFeeds(true);
+      if (typeof showToast === 'function' && (prefsPayload.artists.length > 0 || prefsPayload.genres.length > 0)) {
+        showToast('Personalized your Quick Picks & Home feed');
+      }
+    } catch(e) {
+      window.closeTasteOnboarding();
+    }
+  }
+
+  function wireControls() {
+    const searchInput = document.getElementById('taste-artist-search');
+    const clearBtn = document.getElementById('taste-artist-search-clear');
+    const skipBtn = document.getElementById('taste-skip-btn');
+    const saveBtn = document.getElementById('taste-save-btn');
+    const overlay = document.getElementById('axio-taste-onboarding');
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        const val = searchInput.value;
+        if (clearBtn) clearBtn.classList.toggle('hidden', !val.trim());
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => runArtistSearch(val), 240);
+      });
+    }
+    if (clearBtn && searchInput) {
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearBtn.classList.add('hidden');
+        hideSearchResults();
+        searchInput.focus();
+      });
+    }
+    if (skipBtn) skipBtn.addEventListener('click', () => saveTasteAndRefresh(true));
+    if (saveBtn) saveBtn.addEventListener('click', () => saveTasteAndRefresh(false));
+    if (overlay) {
+      overlay.addEventListener('click', e => {
+        if (e.target === overlay && localStorage.getItem('axio_taste_onboarded')) {
+          window.closeTasteOnboarding();
+        }
+      });
+    }
+
+    if (localStorage.getItem('axio_login_dismissed') === 'true' && !localStorage.getItem('axio_taste_onboarded')) {
+      setTimeout(() => window.maybeOpenTasteOnboarding(), 320);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wireControls);
+  } else {
+    wireControls();
+  }
 })();

@@ -1594,22 +1594,122 @@ async def _build_smart_quick_picks(seed_vids: list, ytm_quick_picks: dict = None
     }
 
 
+async def _resolve_taste_picks(taste_artists: str = "", taste_genres: str = ""):
+    """Resolve user-selected onboarding artists and genres into YTM seed IDs and curated tracks."""
+    artists = [re.sub(r"[^\w\s&.'-]", "", a).strip()[:80] for a in (taste_artists or "").split(",")]
+    artists = [a for a in artists if a][:5]
+    genres = [re.sub(r"[^\w\s&/'-]", "", g).strip()[:60] for g in (taste_genres or "").split(",")]
+    genres = [g for g in genres if g][:4]
+    if not artists and not genres:
+        return [], []
+
+    cache_key = f"taste_picks_{'_'.join(sorted(a.lower() for a in artists))}__{'_'.join(sorted(g.lower() for g in genres))}"
+    now = time.time()
+    if cache_key in API_CACHE:
+        cached = API_CACHE[cache_key]
+        if isinstance(cached, dict) and (now - cached.get("time", 0)) < 300:
+            return cached["data"]
+
+    queries = [f"{a} hits" for a in artists] + [f"{g} music hits" for g in genres]
+
+    def _search_bucket(query: str):
+        try:
+            res = ytmusic.search(query, filter="songs", limit=6)
+            return res if isinstance(res, list) else []
+        except Exception:
+            return []
+
+    try:
+        buckets = await asyncio.wait_for(
+            asyncio.gather(*(asyncio.to_thread(_search_bucket, q) for q in queries), return_exceptions=True),
+            timeout=6.5,
+        )
+    except Exception:
+        buckets = []
+
+    parsed_buckets = []
+    seen_ids = set()
+    seen_titles = set()
+    for bucket in buckets:
+        if isinstance(bucket, Exception) or not isinstance(bucket, list):
+            parsed_buckets.append([])
+            continue
+        clean_bucket = []
+        for item in bucket:
+            if not isinstance(item, dict):
+                continue
+            vid = (item.get("videoId") or "").strip()
+            title = (item.get("title") or "").strip()
+            if not vid or not title:
+                continue
+            artist_name = item["artists"][0]["name"] if item.get("artists") else (item.get("artist") or "Unknown")
+            if _is_unwanted_track(title, artist_name):
+                continue
+            norm = re.sub(r"[^\w\s]", "", title.lower()).strip()
+            if vid in seen_ids or (norm and norm in seen_titles):
+                continue
+            seen_ids.add(vid)
+            if norm:
+                seen_titles.add(norm)
+            cover = item["thumbnails"][-1]["url"] if item.get("thumbnails") else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+            clean_bucket.append({
+                "title": title,
+                "artist": artist_name,
+                "cover": cover,
+                "type": "song",
+                "videoId": vid,
+                "query": f"{title} {artist_name}",
+            })
+        parsed_buckets.append(clean_bucket)
+
+    seed_vids = []
+    for bucket in parsed_buckets:
+        if bucket and bucket[0]["videoId"] not in seed_vids:
+            seed_vids.append(bucket[0]["videoId"])
+            if len(seed_vids) >= 5:
+                break
+
+    tracks = []
+    for group in zip_longest(*parsed_buckets):
+        for entry in group:
+            if entry:
+                tracks.append(entry)
+                if len(seed_vids) < 5 and entry["videoId"] not in seed_vids:
+                    seed_vids.append(entry["videoId"])
+                if len(tracks) >= 24:
+                    break
+        if len(tracks) >= 24:
+            break
+
+    result = (seed_vids[:5], tracks[:24])
+    if tracks:
+        API_CACHE[cache_key] = {"time": now, "data": result}
+    return result
+
+
 @app.get("/api/quick_picks")
-async def get_quick_picks(seeds: str = "", history: str = "", refresh: bool = False):
+async def get_quick_picks(seeds: str = "", history: str = "", taste_artists: str = "", taste_genres: str = "", refresh: bool = False):
     try:
         seed_list = [s.strip() for s in seeds.split(",") if s.strip()] if seeds else []
         history_list = [h.strip() for h in history.split(",") if h.strip()] if history else []
-        cache_key = f"smart_qp_{'_'.join(sorted(seed_list))}_{len(history_list)}" if seed_list else "smart_qp_guest"
+        taste_key = f"{taste_artists[:80]}_{taste_genres[:60]}".strip("_")
+        cache_key = f"smart_qp_{'_'.join(sorted(seed_list))}_{len(history_list)}_{taste_key}" if (seed_list or taste_key) else "smart_qp_guest"
         now = time.time()
         if not refresh and cache_key in API_CACHE and (now - API_CACHE[cache_key]['time']) < 180:
             return API_CACHE[cache_key]['data']
 
-        try:
-            home_data = await asyncio.wait_for(asyncio.to_thread(lambda: ytmusic.get_home(limit=15)), timeout=6.0)
-        except Exception:
-            home_data = []
+        async def _safe_home():
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(lambda: ytmusic.get_home(limit=15)), timeout=6.0)
+            except Exception:
+                return []
 
-        all_home_songs = []
+        home_data, (taste_seeds, taste_tracks) = await asyncio.gather(
+            _safe_home(),
+            _resolve_taste_picks(taste_artists, taste_genres),
+        )
+
+        all_home_songs = list(taste_tracks)
         ytm_qp = None
         for sec in home_data:
             t_lower = sec.get("title", "").lower()
@@ -1629,7 +1729,8 @@ async def get_quick_picks(seeds: str = "", history: str = "", refresh: bool = Fa
                     if is_qp:
                         ytm_qp["contents"].append(parsed)
 
-        qp = await _build_smart_quick_picks(seed_list, ytm_quick_picks=ytm_qp, all_home_songs=all_home_songs, limit=50, history_vids=history_list)
+        effective_seeds = (seed_list[:3] + taste_seeds)[:5] if seed_list else taste_seeds
+        qp = await _build_smart_quick_picks(effective_seeds, ytm_quick_picks=ytm_qp, all_home_songs=all_home_songs, limit=50, history_vids=history_list)
         res = {"status": "success", "section": qp}
         API_CACHE[cache_key] = {"time": time.time(), "data": res}
         return res
@@ -1639,8 +1740,8 @@ async def get_quick_picks(seeds: str = "", history: str = "", refresh: bool = Fa
 
 
 @app.get("/api/home")
-async def get_home(seeds: str = "", history: str = "", refresh: bool = False):
-    cache_key = f"home_v1_{_AUTH_EPOCH}_{seeds}_{history[:120]}"
+async def get_home(seeds: str = "", history: str = "", taste_artists: str = "", taste_genres: str = "", refresh: bool = False):
+    cache_key = f"home_v2_{_AUTH_EPOCH}_{seeds}_{history[:120]}_{taste_artists[:120]}_{taste_genres[:100]}"
     now = time.time()
     if not refresh and cache_key in API_CACHE:
         cached_val, cached_ts = API_CACHE[cache_key]
@@ -1649,7 +1750,10 @@ async def get_home(seeds: str = "", history: str = "", refresh: bool = False):
     try:
         def fetch_home():
             return ytmusic.get_home(limit=25)
-        home_data = await asyncio.to_thread(fetch_home)
+        home_data, (taste_seeds, taste_tracks) = await asyncio.gather(
+            asyncio.to_thread(fetch_home),
+            _resolve_taste_picks(taste_artists, taste_genres),
+        )
         
         # Clean up the data and extract Quick Picks to place at top
         clean_feed = []
@@ -1720,14 +1824,23 @@ async def get_home(seeds: str = "", history: str = "", refresh: bool = False):
                     clean_feed.append(clean_section)
 
         # Smart Hybrid Quick Picks:
-        # Always run smart quick picks with aesthetic curation (uses DEFAULT_CURATED_SEEDS for new/guest users)
+        # Always run smart quick picks with aesthetic curation (uses taste_seeds or DEFAULT_CURATED_SEEDS for new/guest users)
         seed_list = [s.strip() for s in seeds.split(",") if s.strip()] if seeds else []
         history_list = [h.strip() for h in history.split(",") if h.strip()] if history else []
-        smart_qp = await _build_smart_quick_picks(seed_list, ytm_quick_picks=quick_picks_section, all_home_songs=all_songs_pool, limit=50, history_vids=history_list)
+        effective_seeds = (seed_list[:3] + taste_seeds)[:5] if seed_list else taste_seeds
+        combined_songs_pool = list(taste_tracks) + all_songs_pool
+        smart_qp = await _build_smart_quick_picks(effective_seeds, ytm_quick_picks=quick_picks_section, all_home_songs=combined_songs_pool, limit=50, history_vids=history_list)
         if smart_qp and smart_qp.get("contents"):
             clean_feed.insert(0, smart_qp)
         elif quick_picks_section and quick_picks_section.get("contents"):
             clean_feed.insert(0, quick_picks_section)
+
+        if taste_tracks:
+            taste_insert_idx = 1 if (clean_feed and "quick pick" in clean_feed[0].get("title", "").lower()) else 0
+            clean_feed.insert(taste_insert_idx, {
+                "title": "Picked For Your Taste",
+                "contents": taste_tracks[:20]
+            })
             
         res_payload = {"status": "success", "feed": clean_feed}
         if clean_feed:
