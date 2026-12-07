@@ -6286,7 +6286,7 @@ function onPlayerStateChange(event) {
                     const data = await res.json();
                     if (data.status === 'success' && data.section && data.section.contents && data.section.contents.length > 0) {
                         populateCoverFlow('home-quick-picks-container', data.section.contents);
-                        if (typeof showToast === 'function') showToast('Refreshed Smart Quick Picks ⚡');
+                        if (typeof showToast === 'function') showToast('Refreshed Smart Quick Picks');
                     }
                 }
             } catch(e) {
@@ -6330,7 +6330,7 @@ function onPlayerStateChange(event) {
                         // Check if this is Quick Picks (must be placed first at top of Home screen with Cover Flow)
                         const isQuickPicks = section.title && section.title.toLowerCase().includes('quick pick');
                         if (isQuickPicks && !quickPicksHandled && quickSec && quickCont) {
-                            if (quickTitle) quickTitle.textContent = section.title.includes('⚡') ? section.title : `⚡ ${section.title}`;
+                            if (quickTitle) quickTitle.textContent = section.title.replace(/⚡\s*/g, '').trim() || 'Quick Picks';
                             populateCoverFlow('home-quick-picks-container', section.contents);
                             quickSec.style.display = 'block';
                             quickPicksHandled = true;
@@ -6373,7 +6373,7 @@ function onPlayerStateChange(event) {
                                     const sectionId = 'trend-' + Math.random().toString(36).slice(2);
                                     dynamicContainer.insertAdjacentHTML('beforeend', `
                                         <div class="home-section">
-                                            <h2 class="section-title">🔥 ${q}</h2>
+                                            <h2 class="section-title">${q}</h2>
                                             <div class="dense-grid-container" id="${sectionId}"></div>
                                         </div>`);
                                     populateDenseGrid(sectionId, [{ title: tData.title, artist: tData.uploader, cover: tData.thumbnail, query: q }]);
@@ -6437,7 +6437,7 @@ function onPlayerStateChange(event) {
             if (!cards || !cards.length) return;
 
             const c = sl + _cfContainerWidth / 2;
-            const divisor = 135;
+            const divisor = 145;
             const cullRadius = _cfContainerWidth / 2 + 180;
 
             let closestIdx = -1;
@@ -6454,7 +6454,7 @@ function onPlayerStateChange(event) {
                 if (absDeltaX > cullRadius) {
                     if (!card._isCulled) {
                         card._isCulled = true;
-                        card.style.transform = deltaX < 0 ? 'rotateY(46deg) scale(0.9) translateZ(0)' : 'rotateY(-46deg) scale(0.9) translateZ(0)';
+                        card.style.transform = deltaX < 0 ? 'rotateY(42deg) scale(0.9) translateZ(0)' : 'rotateY(-42deg) scale(0.9) translateZ(0)';
                         card.style.zIndex = '1';
                     }
                     continue;
@@ -6465,12 +6465,11 @@ function onPlayerStateChange(event) {
                 const a = Math.max(-1, Math.min(1, d)); // clamped [-1, 1]
                 const absA = Math.abs(a);
 
-                const scale = 1.08 - absA * 0.18;
-                const translateZ = Math.max(0, (1 - absA) * 55);
-                const rotateY = -a * 46;
+                const scale = 1.04 - absA * 0.14;
+                const rotateY = -a * 42;
 
                 card.style.transform = `rotateY(${rotateY.toFixed(1)}deg) scale(${scale.toFixed(3)}) translateZ(0)`;
-                card.style.zIndex = Math.max(1, 100 - Math.round(absDeltaX / 18));
+                card.style.zIndex = Math.max(1, 100 - Math.round(absDeltaX / 16));
 
                 if (absDeltaX < closestDist) {
                     closestDist = absDeltaX;
@@ -6627,19 +6626,21 @@ function onPlayerStateChange(event) {
                 card.dataset.videoId = videoId || '';
                 card.setAttribute('data-query', query);
                 card.innerHTML = `
-                    <img src="${thumb}" alt="" class="cf-cover-img" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
-                    <div class="cf-glass-overlay"></div>
+                    <div class="cf-art-frame">
+                        <img src="${thumb}" alt="" class="cf-cover-img" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
+                        <button type="button" class="cf-more-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${escapedQuery}')" title="More options" aria-label="More options">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+                        </button>
+                    </div>
                     <div class="cf-meta-panel">
                         <b title="${escapeHtml(title)}">${escapeHtml(title)}</b>
                         <i title="${escapeHtml(subtitle)}">${escapeHtml(subtitle)}</i>
                     </div>
-                    <button type="button" class="cf-more-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${escapedQuery}')" title="More options" aria-label="More options">
-                        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-                    </button>
                 `;
 
-                card.onclick = () => {
+                card.onclick = (ev) => {
                     if (container._justDragged) return;
+                    if (ev.target && ev.target.closest && ev.target.closest('.cf-more-btn')) return;
                     centerCoverFlowCard(container, card, true);
                     if (item.playlistId || item.type === 'playlist') {
                         showRemotePlaylistPage(item.playlistId);
@@ -6713,19 +6714,23 @@ function onPlayerStateChange(event) {
                 if (e.button !== 0 || e.target.closest('.cf-more-btn')) return;
                 isDown = true;
                 hasMoved = false;
+                container._justDragged = false;
                 startX = e.pageX - container.offsetLeft;
                 startScroll = container.scrollLeft;
-                container.classList.add('is-dragging');
             });
 
             window.addEventListener('mousemove', (e) => {
                 if (!isDown) return;
                 const x = e.pageX - container.offsetLeft;
                 const walk = (x - startX);
-                if (Math.abs(walk) > 4) {
-                    hasMoved = true;
-                    container._justDragged = true;
+                if (Math.abs(walk) > 8) {
+                    if (!hasMoved) {
+                        hasMoved = true;
+                        container._justDragged = true;
+                        container.classList.add('is-dragging');
+                    }
                 }
+                if (!hasMoved) return;
                 if (!dragRaf) {
                     dragRaf = requestAnimationFrame(() => {
                         container.scrollLeft = startScroll - walk;
