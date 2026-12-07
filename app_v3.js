@@ -1,4 +1,4 @@
-let _errCnt=0; window.onerror=function(m,u,l){if(++_errCnt>5)return false;console.error(m,l);let e=document.createElement('div');e.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);background:red;color:white;padding:10px;z-index:999999;border-radius:8px;font-size:12px;';e.textContent='Err: '+m+' (L'+l+')';document.body.appendChild(e);setTimeout(()=>e.remove(),5000);return false;};
+let _errCnt=0; window.onerror=function(m,u,l){if(typeof m==='string' && m.includes('ResizeObserver loop')) return true;if(++_errCnt>5)return false;console.error(m,l);let e=document.createElement('div');e.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);background:rgba(28,28,34,0.92);border:1px solid rgba(255,69,58,0.45);color:white;padding:8px 14px;z-index:999999;border-radius:10px;font-size:12px;backdrop-filter:blur(12px);';e.textContent='Err: '+m+' (L'+l+')';document.body.appendChild(e);setTimeout(()=>e.remove(),4000);return false;};
 window.onunhandledrejection = function(event) { console.error('Promise Rejection: ', event.reason); };
 window._localNetworkIp = null;
 fetch('/api/ip').then(r => r.json()).then(data => { window._localNetworkIp = data.ip; }).catch(() => {});
@@ -1020,7 +1020,7 @@ function onPlayerStateChange(event) {
             }
             if (isSongLoaded) miniPlayer.classList.remove('hidden-mini');
             showScreenExcept('library-screen');
-            renderFullLibrary();
+            requestAnimationFrame(() => renderFullLibrary());
         }
 
         function renderFullLibrary() {
@@ -1284,15 +1284,10 @@ function onPlayerStateChange(event) {
 
         // ── COLLAPSE PLAYER VIEW HELPER ──
         window.collapsePlayerView = function() {
-            const prev = (typeof screenHistory !== 'undefined' && screenHistory.length > 0) ? screenHistory.pop() : 'home-screen';
-            if (prev === 'home-screen' && typeof showHome === 'function') { showHome(); return; }
-            if (prev === 'library-screen' && typeof showLibrary === 'function') { showLibrary(); return; }
-            if (prev === 'playlist-full-screen' && window._currentOpenPlaylist && typeof openPlaylistPage === 'function') {
-                openPlaylistPage(window._currentOpenPlaylist.id || window._currentOpenPlaylist.name);
-                return;
-            }
-            if (typeof showScreenExcept === 'function') {
-                showScreenExcept(prev || 'home-screen', true);
+            if (typeof window.goBack === 'function') {
+                window.goBack();
+            } else if (typeof showScreenExcept === 'function') {
+                showScreenExcept('home-screen', true);
             }
         };
 
@@ -1632,13 +1627,13 @@ function onPlayerStateChange(event) {
         window._currentOpenPlaylist = null;
         window._playlistSearchTimer = null;
 
-        // Exit playlist view back to library
+        // Exit playlist view back to previous screen (Library or Home)
         window.exitPlaylistView = function() {
             window._currentOpenPlaylist = null;
-            if (typeof window.showLibrary === 'function') {
-                window.showLibrary();
+            if (typeof window.goBack === 'function') {
+                window.goBack();
             } else if (typeof showScreenExcept === 'function') {
-                showScreenExcept('library-screen');
+                showScreenExcept('library-screen', true);
             }
         };
 
@@ -2958,33 +2953,65 @@ function onPlayerStateChange(event) {
         window.addEventListener('resize', ensureSuggestionsPosition);
         ensureSuggestionsPosition();
 
-        // ── Global Back Button ──
+        // ── Global Back Button & Navigation Stack (Zero Loops) ──
         const globalBackBtn = document.getElementById('global-back-btn');
         const screenHistory = [];
 
+        function getActiveScreenId() {
+            const ids = ['home-screen','player-screen','history-screen','focus-screen','settings-screen','artist-screen','album-screen','library-screen','search-screen','playlist-full-screen'];
+            return ids.find(id => document.getElementById(id)?.classList.contains('active-screen')) || 'home-screen';
+        }
+
+        function runScreenPostLoad(screenId) {
+            if (screenId === 'home-screen' && typeof refreshHomePersonalization === 'function') {
+                requestAnimationFrame(() => refreshHomePersonalization());
+            } else if (screenId === 'library-screen' && typeof renderFullLibrary === 'function') {
+                requestAnimationFrame(() => renderFullLibrary());
+            } else if (screenId === 'history-screen' && typeof renderHistory === 'function') {
+                requestAnimationFrame(() => renderHistory());
+            } else if (screenId === 'settings-screen' && typeof syncSettingsUI === 'function') {
+                syncSettingsUI(appSettings);
+            }
+        }
+
         window.addEventListener('popstate', (e) => {
-            if (e.state && e.state.screen) {
-                if (typeof showScreenExcept === 'function') { showScreenExcept(e.state.screen, true); }
-            } else {
-                if (typeof showScreenExcept === 'function') { showScreenExcept('home-screen', true); }
+            const target = (e.state && e.state.screen) ? e.state.screen : (screenHistory.length > 0 ? screenHistory.pop() : 'home-screen');
+            window._isNavigatingBack = true;
+            try {
+                if (typeof showScreenExcept === 'function') {
+                    showScreenExcept(target, true);
+                    runScreenPostLoad(target);
+                }
+            } finally {
+                window._isNavigatingBack = false;
             }
         });
 
         function goBack() {
-            if (history.state && history.state.screen) {
-                history.back();
-                return;
+            const current = getActiveScreenId();
+            if (current === 'home-screen') return;
+            let prev = null;
+            while (screenHistory.length > 0) {
+                const candidate = screenHistory.pop();
+                if (candidate && candidate !== current) {
+                    prev = candidate;
+                    break;
+                }
             }
-            if (screenHistory.length > 0) {
-                const prev = screenHistory.pop();
-                if (prev === 'home-screen' && typeof showHome === 'function') { showHome(); return; }
-                if (prev === 'player-screen' && typeof showPlayer === 'function') { showPlayer(); return; }
-                if (prev === 'history-screen' && typeof showHistory === 'function') { showHistory(); return; }
-                if (prev === 'settings-screen' && typeof showSettings === 'function') { showSettings(); return; }
-                if (prev === 'library-screen' && typeof showLibrary === 'function') { showLibrary(); return; }
-                if (typeof showScreenExcept === 'function') { showScreenExcept(prev, true); return; }
+            if (!prev) prev = 'home-screen';
+
+            window._isNavigatingBack = true;
+            try {
+                if (typeof showScreenExcept === 'function') {
+                    showScreenExcept(prev, true);
+                }
+                if (window.history && window.history.replaceState) {
+                    window.history.replaceState({ screen: prev }, '', '#' + prev);
+                }
+                runScreenPostLoad(prev);
+            } finally {
+                window._isNavigatingBack = false;
             }
-            if (typeof showHome === 'function') showHome();
         }
         window.goBack = goBack;
         globalBackBtn?.addEventListener('click', goBack);
@@ -3497,9 +3524,12 @@ function onPlayerStateChange(event) {
             if (isSongLoaded) {
                 miniPlayer.classList.remove('hidden-mini');
             }
+            if (!window._isNavigatingBack && typeof screenHistory !== 'undefined') {
+                screenHistory.length = 0;
+            }
             showScreenExcept('home-screen');
             if (typeof refreshHomePersonalization === 'function') {
-                refreshHomePersonalization();
+                requestAnimationFrame(() => refreshHomePersonalization());
             }
         }
 
@@ -3518,7 +3548,7 @@ function onPlayerStateChange(event) {
                 miniPlayer.classList.remove('hidden-mini');
             }
             showScreenExcept('history-screen');
-            renderHistory();
+            requestAnimationFrame(() => renderHistory());
         }
 
         function showSettings() {
@@ -4197,7 +4227,11 @@ function onPlayerStateChange(event) {
                     const item = document.createElement('div');
                     item.className = `source-item ${sIdx === idx ? 'active' : ''}`;
                     const tag = src.type === 'word_synced' ? 'Word-by-Word' : (src.type === 'plain_text' ? 'Plain Text' : 'Line-Synced');
-                    const icon = src.type === 'word_synced' ? '✨' : (src.type === 'plain_text' ? '📄' : '🎵');
+                    const iconSvg = src.type === 'word_synced'
+                        ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg>'
+                        : (src.type === 'plain_text'
+                            ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>'
+                            : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>');
                     const linkHtml = src.attribution_url
                         ? `<a href="${escapeHtml(src.attribution_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="View on Unison" style="color:inherit;opacity:0.7;text-decoration:underline;font-size:11px;margin-left:4px;">Unison</a>`
                         : '';
@@ -4205,8 +4239,8 @@ function onPlayerStateChange(event) {
                         ? `<a href="${escapeHtml(src.submitter_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="View submitter on Unison" style="color:inherit;opacity:0.7;text-decoration:underline;font-size:11px;margin-left:4px;">Curator</a>`
                         : '';
                     item.innerHTML = `
-                        <span style="display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                            <span>${icon}</span>
+                        <span style="display:flex;align-items:center;gap:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                            <span style="display:inline-flex;opacity:0.85;flex-shrink:0;">${iconSvg}</span>
                             <span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(src.name || src.provider || 'Source')}</span>
                             ${linkHtml}${curatorHtml}
                         </span>
@@ -4216,6 +4250,7 @@ function onPlayerStateChange(event) {
                         e.stopPropagation();
                         window.switchLyricsSource(sIdx, e);
                         if (popup) popup.classList.add('hidden');
+                        dock?.classList.remove('is-expanded');
                     };
                     listEl.appendChild(item);
                 });
@@ -4540,14 +4575,20 @@ function onPlayerStateChange(event) {
                     await window.fetchTranslationsForLines(lyricsData);
                 }
 
+                const badgeBtn = document.getElementById('lyrics-source-badge-btn');
+                if (badgeBtn) {
+                    badgeBtn.classList.remove('is-switching');
+                    void badgeBtn.offsetWidth;
+                    badgeBtn.classList.add('is-switching');
+                }
                 renderLyrics();
                 window.updateLyricsDockUI();
-                showToast(src.type === 'word_synced' ? `✨ Word-by-Word: ${src.name || src.provider}` : `🎵 Line-Synced: ${src.name || src.provider}`);
+                showToast(src.type === 'word_synced' ? `Word-by-Word: ${src.name || src.provider}` : `Synced Lyrics: ${src.name || src.provider}`);
             } else if (src.type === 'plain_text' && src.lyrics) {
                 window._currentPlainTextLyrics = src.lyrics;
                 renderPlainLyrics(src.lyrics);
                 window.updateLyricsDockUI();
-                showToast(`📄 Plain Lyrics: ${src.name || src.provider}`);
+                showToast(`Plain Lyrics: ${src.name || src.provider}`);
             } else {
                 lyricsData = [];
                 if (lyricsContainer) {
@@ -4560,16 +4601,20 @@ function onPlayerStateChange(event) {
         window.toggleLyricsSourcesPopup = function(e) {
             if (e && e.stopPropagation) e.stopPropagation();
             const popup = document.getElementById('lyrics-sources-popup');
+            const dock = document.getElementById('lyrics-floating-dock');
             if (popup) {
-                popup.classList.toggle('hidden');
+                const nowHidden = popup.classList.toggle('hidden');
+                if (dock) dock.classList.toggle('is-expanded', !nowHidden);
             }
         };
 
         // Close lyrics sources popup when clicking outside
         document.addEventListener('click', (e) => {
             const popup = document.getElementById('lyrics-sources-popup');
-            if (popup && !popup.classList.contains('hidden') && !e.target.closest('#lyrics-dock-source-group')) {
+            const dock = document.getElementById('lyrics-floating-dock');
+            if (popup && !popup.classList.contains('hidden') && (!dock || !dock.contains(e.target))) {
                 popup.classList.add('hidden');
+                if (dock) dock.classList.remove('is-expanded');
             }
         });
 
@@ -6969,8 +7014,14 @@ function onPlayerStateChange(event) {
         function populateDenseGrid(containerId, entries) {
             const container = document.getElementById(containerId);
             if (!container) return;
+            const list = Array.isArray(entries) ? entries.slice(0, 24) : [];
             container.innerHTML = '';
-            entries.forEach((item, idx) => {
+            container.className = list.length > 0 && list.length <= 8
+                ? 'dense-grid-container dense-sparse'
+                : 'dense-grid-container';
+
+            const frag = document.createDocumentFragment();
+            list.forEach((item, idx) => {
                 const title = item.title || item.name || 'Unknown Title';
                 const subtitle = item.artist || item.uploader || 'Unknown Artist';
                 const videoId = item.videoId || item.id;
@@ -6978,22 +7029,22 @@ function onPlayerStateChange(event) {
                 if (!rawThumb && videoId) {
                     rawThumb = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
                 }
-                // Use direct CDN / hqdefault for instant loading
                 const thumb = getCoverUrl(`${title} ${subtitle}`, rawThumb, videoId);
                 const query = `${title} ${subtitle}`;
                 const fallbackThumb = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : 'default_cover.jpg';
-                
+                const escapedQuery = query.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
                 const card = document.createElement('div');
                 card.className = 'dense-card';
-                card.style.animationDelay = `${idx * 0.03}s`;
+                card.style.animationDelay = `${Math.min(idx, 12) * 0.025}s`;
                 card.setAttribute('data-query', query);
                 card.innerHTML = `
-                    <img src="${thumb}" alt="" class="dense-card-cover" loading="lazy" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
+                    <img src="default_cover.jpg" data-src="${escapeHtml(thumb)}" alt="" class="dense-card-cover" decoding="async" onerror="if(this.src!=='${fallbackThumb}'){this.src='${fallbackThumb}';}else{this.onerror=null;this.src='default_cover.jpg';}">
                     <div class="dense-card-info">
-                        <div class="dense-card-title">${title}</div>
-                        <div class="dense-card-artist">${subtitle}</div>
+                        <div class="dense-card-title">${escapeHtml(title)}</div>
+                        <div class="dense-card-artist">${escapeHtml(subtitle)}</div>
                     </div>
-                    <button class="song-options-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${query.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')">
+                    <button class="song-options-btn" onclick="event.stopPropagation(); openSongContextMenu(event, '${escapedQuery}')">
                         <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
                     </button>
                 `;
@@ -7011,8 +7062,9 @@ function onPlayerStateChange(event) {
                         songSearchInput.value = query; searchBtn.click();
                     }
                 };
-                container.appendChild(card);
+                frag.appendChild(card);
             });
+            container.appendChild(frag);
             setupLazyCovers(container);
         }
 
@@ -7664,17 +7716,37 @@ function onPlayerStateChange(event) {
         }
 
         // --- ARTIST & ALBUM PAGES ---
-        function showScreenExcept(showId, skipPushState = false) {
-            // Record current screen in history for back button
-            const currentScreen = ['home-screen','player-screen','history-screen','focus-screen','settings-screen','artist-screen','album-screen','library-screen','search-screen','playlist-full-screen'].find(id => {
+        function showScreenExcept(showId, isBackNavigation = false) {
+            const screenIds = ['home-screen','player-screen','history-screen','focus-screen','settings-screen','artist-screen','album-screen','library-screen','search-screen','playlist-full-screen'];
+            const currentScreen = screenIds.find(id => {
                 const el = document.getElementById(id);
                 return el && el.classList.contains('active-screen');
             });
-            if (currentScreen && currentScreen !== showId && typeof screenHistory !== 'undefined') {
-                screenHistory.push(currentScreen);
-                if (!skipPushState && window.history) {
-                    history.pushState({ screen: showId }, '', '#' + showId);
+            if (!isBackNavigation && !window._isNavigatingBack && currentScreen && currentScreen !== showId && typeof screenHistory !== 'undefined') {
+                if (screenHistory[screenHistory.length - 1] !== currentScreen) {
+                    screenHistory.push(currentScreen);
+                    if (screenHistory.length > 25) screenHistory.shift();
                 }
+                if (window.history && window.history.pushState) {
+                    window.history.pushState({ screen: showId }, '', '#' + showId);
+                }
+            }
+
+            // Update desktop top-bar Back button visibility (hidden on Home root)
+            const pchBackBtn = document.getElementById('pch-back-btn');
+            if (pchBackBtn) {
+                pchBackBtn.classList.toggle('hidden-back', showId === 'home-screen');
+            }
+
+            // Keep left bezel nav dock active item synchronized
+            const bezelAction = showId === 'home-screen' ? 'home'
+                : showId === 'library-screen' ? 'library'
+                : (showId === 'focus-screen' || showId === 'history-screen') ? 'focus'
+                : null;
+            if (bezelAction) {
+                document.querySelectorAll('.bezel-nav-item').forEach(b => {
+                    b.classList.toggle('active', b.getAttribute('data-action') === bezelAction);
+                });
             }
 
             // Shared Poster FLIP transition when leaving player-screen (Collapse to Mini)
@@ -7695,7 +7767,7 @@ function onPlayerStateChange(event) {
                 }
             }
 
-            ['home-screen', 'player-screen', 'history-screen', 'focus-screen', 'settings-screen', 'artist-screen', 'album-screen', 'library-screen', 'search-screen', 'playlist-full-screen'].forEach(id => {
+            screenIds.forEach(id => {
                 const el = document.getElementById(id);
                 if (!el) return;
                 if (id === showId) {
@@ -7741,9 +7813,6 @@ function onPlayerStateChange(event) {
                 }
             }
 
-            if (showId === 'home-screen' && typeof refreshHomePersonalization === 'function') {
-                refreshHomePersonalization();
-            }
             if (typeof closeQueue === 'function') closeQueue();
         }
         window.showScreen = showScreenExcept;
@@ -8095,9 +8164,8 @@ function onPlayerStateChange(event) {
 
         // Back button
         document.getElementById('search-back-btn')?.addEventListener('click', () => {
-            showHome();
-            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-            document.querySelector('.nav-btn[data-index="0"]')?.classList.add('active');
+            if (typeof window.goBack === 'function') window.goBack();
+            else if (typeof showHome === 'function') showHome();
         });
 
         async function showArtistPage(browseId) {
@@ -10217,8 +10285,10 @@ window.playSurpriseTrack = function() {
             const action = b.getAttribute('data-action');
             b.classList.toggle('active', action === 'focus' || action === 'history');
         });
-        loadSavedSageData();
-        updateFocusTimerDisplay();
+        requestAnimationFrame(() => {
+            loadSavedSageData();
+            updateFocusTimerDisplay();
+        });
     };
 
     async function loadSavedSageData() {

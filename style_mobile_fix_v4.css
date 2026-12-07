@@ -215,13 +215,43 @@
     display: none;
 }
 
-/* LEFT: logo */
+/* LEFT: logo & back button */
 #pc-sticky-header .pch-logo {
     position: relative;
     flex-shrink: 0;
 }
 #pc-sticky-header .pch-logo:hover .pch-logo-img {
     transform: scale(1.06);
+}
+#pc-sticky-header .pch-back-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.9);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, width 0.2s ease;
+    flex-shrink: 0;
+}
+#pc-sticky-header .pch-back-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    transform: translateX(-2px);
+    color: #ffffff;
+}
+#pc-sticky-header .pch-back-btn:active {
+    transform: scale(0.92);
+}
+#pc-sticky-header .pch-back-btn.hidden-back {
+    opacity: 0;
+    pointer-events: none;
+    width: 0;
+    border-width: 0;
+    overflow: hidden;
+    margin-left: -10px;
 }
 
 /* CENTER: search */
@@ -1977,10 +2007,16 @@
         /* ══════════════════════════════════════════════════════════════════
            🎤 BETTER-LYRICS COMPACT GLASS FLOATING DOCK (VisionOS Style)
            ══════════════════════════════════════════════════════════════════ */
-                /* ══════════════════════════════════════════════════════════════════
-           🍎 APPLE LIQUID GLASS FLOATING DOCK (VISIONOS / IOS 18 SPEC)
-           Hover Fluid Expand & Contract + Sleek Ultra-Slim Single Capsule
+        /* ══════════════════════════════════════════════════════════════════
+           APPLE LIQUID GLASS FLOATING DOCK — Fast GPU Expand & Provider Swap
            ══════════════════════════════════════════════════════════════════ */
+        @keyframes axioDockLabelSwap {
+            0% { opacity: 0; transform: translateY(4px) scale(0.96); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .lyrics-dock-source-badge.is-switching #lyrics-source-name {
+            animation: axioDockLabelSwap 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
         .lyrics-floating-dock {
             position: absolute;
             bottom: 24px;
@@ -1988,41 +2024,41 @@
             z-index: 120;
             display: inline-flex;
             align-items: center;
-            height: 32px;
-            max-height: 32px;
+            height: 34px;
             padding: 0 10px;
             gap: 4px;
-            background: rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(28px) saturate(190%);
-            -webkit-backdrop-filter: blur(28px) saturate(190%);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            border-top: 1px solid rgba(255, 255, 255, 0.38);
+            background: rgba(14, 16, 24, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-top: 1px solid rgba(255, 255, 255, 0.28);
             border-radius: 9999px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.22);
-            transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            transition: background-color 0.24s ease, border-color 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
             user-select: none;
             overflow: visible;
             white-space: nowrap;
             box-sizing: border-box;
+            will-change: transform, opacity;
         }
 
         .lyrics-floating-dock.hidden {
             opacity: 0 !important;
             pointer-events: none !important;
-            transform: translateY(12px) scale(0.94);
+            transform: translateY(10px) scale(0.95);
         }
 
-        /* ── HOVER & EXPANDED STATE (Smooth Spring Reveal on Mouse Hover) ── */
+        /* ── HOVER & EXPANDED STATE (GPU-smooth reveal without backdrop re-thrash) ── */
         .lyrics-floating-dock:hover,
         .lyrics-floating-dock.is-expanded {
-            background: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.28);
-            border-top-color: rgba(255, 255, 255, 0.55);
-            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), inset 0 1px 1.5px rgba(255, 255, 255, 0.38);
+            background: rgba(20, 23, 34, 0.92);
+            border-color: rgba(255, 255, 255, 0.26);
+            border-top-color: rgba(255, 255, 255, 0.44);
+            transform: translateY(-1px);
             padding: 0 8px;
         }
 
-        /* Collapsible elements by default (contracted when mouse is not hovering) */
+        /* Collapsible elements by default (contracted when idle) */
         .lyrics-dock-collapsible {
             max-width: 0 !important;
             opacity: 0 !important;
@@ -2031,34 +2067,32 @@
             padding: 0 !important;
             overflow: hidden !important;
             border-width: 0 !important;
-            transform: scale(0.85);
-            transition: max-width 0.34s cubic-bezier(0.16, 1, 0.3, 1),
-                        opacity 0.2s ease,
-                        transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
-                        margin 0.34s cubic-bezier(0.16, 1, 0.3, 1),
-                        padding 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+            transform: translateX(6px) scale(0.9);
+            transition: max-width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.22s ease,
+                        transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
             white-space: nowrap;
             display: inline-flex;
             align-items: center;
         }
 
-        /* When hovered or expanded: expand all collapsible items fluidly */
+        /* When hovered or expanded: expand all collapsible items cleanly */
         .lyrics-floating-dock:hover .lyrics-dock-arrow-btn.lyrics-dock-collapsible,
         .lyrics-floating-dock.is-expanded .lyrics-dock-arrow-btn.lyrics-dock-collapsible {
             max-width: 24px !important;
             opacity: 1 !important;
             pointer-events: auto !important;
-            transform: scale(1);
+            transform: translateX(0) scale(1);
             margin: 0 1px !important;
             padding: 0 !important;
         }
 
         .lyrics-floating-dock:hover #lyrics-dock-extra-group.lyrics-dock-collapsible,
         .lyrics-floating-dock.is-expanded #lyrics-dock-extra-group.lyrics-dock-collapsible {
-            max-width: 280px !important;
+            max-width: 290px !important;
             opacity: 1 !important;
             pointer-events: auto !important;
-            transform: scale(1);
+            transform: translateX(0) scale(1);
             margin-left: 2px !important;
             display: inline-flex !important;
             align-items: center;
@@ -2222,21 +2256,21 @@
         }
 
         .source-item-tag.word_synced {
-            background: rgba(196, 75, 255, 0.25);
-            color: #e5afff;
-            border: 1px solid rgba(196, 75, 255, 0.45);
+            background: rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.24);
         }
 
         .source-item-tag.line_synced {
-            background: rgba(75, 159, 255, 0.25);
-            color: #a4d0ff;
-            border: 1px solid rgba(75, 159, 255, 0.45);
+            background: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.14);
         }
 
         .source-item-tag.plain_text {
-            background: rgba(255, 214, 10, 0.2);
-            color: #ffe37a;
-            border: 1px solid rgba(255, 214, 10, 0.4);
+            background: rgba(255, 255, 255, 0.05);
+            color: rgba(255, 255, 255, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         .source-item.active .source-item-tag {
@@ -3080,10 +3114,10 @@
             transform: translateY(0) scale(0.96);
         }
 
-        /* Home Screen & Screen Views */
+        /* Home Screen & Screen Views — snappy Apple fade + gentle glide */
         .screen-view {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            transition: opacity 0.38s cubic-bezier(0.32, 0.72, 0, 1), transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+            transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.32s;
             z-index: 10;
             will-change: transform, opacity;
         }
@@ -3091,18 +3125,21 @@
             display: flex;
             position: relative;
             overflow: hidden;
-            transition: opacity 0.38s cubic-bezier(0.32, 0.72, 0, 1), transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+            transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.34s;
             will-change: transform, opacity;
         }
         .hidden-screen {
             opacity: 0;
-            transform: translate3d(0, 20px, 0) scale(0.98);
+            transform: translate3d(0, 14px, 0) scale(0.985);
             pointer-events: none;
+            visibility: hidden;
         }
         .active-screen {
             opacity: 1;
             transform: translate3d(0, 0, 0) scale(1);
             pointer-events: all;
+            visibility: visible;
+            z-index: 12;
         }
 
         #home-screen, #history-screen, #settings-screen, #artist-screen, #album-screen, #library-screen, .vinyl-scroll-container, .dense-grid-container, #lyrics-container {
@@ -3489,12 +3526,24 @@
             }
         }
 
-        /* Keep balanced responsive grid on desktop so wide sections don't leave empty right voids */
+        /* Dense Grid: 4-row horizontal strip for carousels; multi-column wrap when sparse (<=8 tracks) */
         .dense-grid-container {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 12px 16px;
+            grid-template-rows: repeat(4, minmax(62px, auto));
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(275px, 325px);
+            gap: 10px 16px;
             padding: 8px 4px 28px 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-snap-type: x proximity;
+            scrollbar-width: none;
+        }
+        .dense-grid-container.dense-sparse {
+            grid-template-rows: unset;
+            grid-auto-flow: row;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            overflow-x: visible;
         }
 
         .dense-grid-container::-webkit-scrollbar { display: none; }
@@ -9938,7 +9987,6 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     transform: translateY(-50%) scaleY(0.3);
 }
 
-/* SVG Bezel Liquid Canvas */
 .bezel-svg-canvas {
     position: absolute;
     left: 0;
@@ -9947,10 +9995,7 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     height: 240px;
     overflow: visible;
     pointer-events: none;
-    filter: drop-shadow(8px 0 26px rgba(0, 0, 0, 0.85))
-            drop-shadow(2px 0 16px var(--radial-glow, rgba(var(--accent-rgb, 255, 45, 85), 0.35)));
-    transition: filter 0.4s ease;
-    will-change: filter;
+    filter: drop-shadow(6px 0 18px rgba(0, 0, 0, 0.72));
 }
 
 .bezel-path-bg {
@@ -10022,41 +10067,16 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
 }
 
 .bezel-item-icon-wrap svg {
-    width: 22px;
-    height: 22px;
-    fill: currentColor;
-    transition: fill 0.22s ease, filter 0.25s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    width: 20px;
+    height: 20px;
+    transition: color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.2s ease;
 }
 
-/* Apple vibrant icon color signatures on hover / active */
-.bezel-nav-item[data-action="home"]:hover svg,
-.bezel-nav-item[data-action="home"].active svg {
-    fill: #30d158;
-    filter: drop-shadow(0 0 10px rgba(48, 209, 88, 0.8));
-}
-
-.bezel-nav-item[data-action="library"]:hover svg,
-.bezel-nav-item[data-action="library"].active svg {
-    fill: #bf5af2;
-    filter: drop-shadow(0 0 10px rgba(191, 90, 242, 0.8));
-}
-
-.bezel-nav-item[data-action="history"]:hover svg,
-.bezel-nav-item[data-action="history"].active svg {
-    fill: #ff9f0a;
-    filter: drop-shadow(0 0 10px rgba(255, 159, 10, 0.8));
-}
-
-.bezel-nav-item[data-action="queue"]:hover svg,
-.bezel-nav-item[data-action="queue"].active svg {
-    fill: #ff375f;
-    filter: drop-shadow(0 0 10px rgba(255, 55, 95, 0.8));
-}
-
-.bezel-nav-item[data-action="settings"]:hover svg,
-.bezel-nav-item[data-action="settings"].active svg {
-    fill: #64d2ff;
-    filter: drop-shadow(0 0 10px rgba(100, 210, 255, 0.8));
+/* Monochrome Liquid Glass highlights on hover / active */
+.bezel-nav-item:hover svg,
+.bezel-nav-item.active svg {
+    color: #ffffff;
+    transform: scale(1.06);
 }
 
 /* Active pip indicator next to selected button */
@@ -10067,10 +10087,10 @@ body.player-screen-active #top-bar-wrapper { justify-content: flex-start !import
     top: 50%;
     transform: translateY(-50%);
     width: 3px;
-    height: 14px;
-    border-radius: 2px;
-    background: currentColor;
-    box-shadow: 0 0 8px currentColor;
+    height: 16px;
+    border-radius: 3px;
+    background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
 }
 
 /* ── Floating Apple-Spec Bold Typography Label ── */
