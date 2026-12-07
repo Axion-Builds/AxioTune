@@ -9373,8 +9373,8 @@ function applyLyricsAnimationSettings(settings) {
     root.style.setProperty('--lrc-bounce-y', bounceY);
 
     const transitionMode = (typeof appSettings !== 'undefined' && appSettings?.lyricsTransition) || root.dataset.lyricsTransition || 'cascade';
-    const transitionBaseScale = transitionMode === 'spring' ? 1.045 : transitionMode === 'slide' ? 1.02 : transitionMode === 'cinematic' ? 1.04 : 1;
-    const effectiveActiveScale = bounceAmp > 0 ? Math.max(1 + 0.045 * bounceRatio, transitionBaseScale) : transitionBaseScale;
+    const transitionBaseScale = transitionMode === 'spring' ? 0.975 : transitionMode === 'slide' ? 0.965 : transitionMode === 'cinematic' ? 0.97 : 0.96;
+    const effectiveActiveScale = bounceAmp > 0 ? Math.min(1.015, transitionBaseScale + 0.03 * bounceRatio) : transitionBaseScale;
     root.style.setProperty('--axio-lrc-transition-scale', effectiveActiveScale.toFixed(3));
 
     // Bridge Bounce to @braccato/core: ALWAYS preserve Unison's natural word/letter wave at rest,
