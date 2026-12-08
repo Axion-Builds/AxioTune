@@ -18,6 +18,10 @@ window.AxioShaderEngine = (function() {
     let beatPulse = 0.0;
     let currentWarp = 0.85;
     let currentSpeed = 0.26;
+    let userBrightnessScale = 1.0;
+    let userSpeedScale = 1.0;
+    let lastClampAmount = 0;
+    let lastHighlightLum = 0.88;
     let animId = null;
 
     function syncCanvasResolution() {
@@ -48,7 +52,7 @@ window.AxioShaderEngine = (function() {
                 kawarp = new window.Kawarp(canvas, {
                     warpIntensity: 0.85,
                     blurPasses: 11,
-                    animationSpeed: 0.26,
+                    animationSpeed: Math.max(0.1, Math.min(5.0, 0.26 * userSpeedScale)),
                     saturation: 1.16,
                     tintColor: [0.06, 0.06, 0.10],
                     tintIntensity: 0.20,
@@ -57,7 +61,8 @@ window.AxioShaderEngine = (function() {
                     scale: 1.0
                 });
                 currentWarp = 0.85;
-                currentSpeed = 0.26;
+                currentSpeed = Math.max(0.1, Math.min(5.0, 0.26 * userSpeedScale));
+                applyCanvasFilter();
 
                 if (!document.hidden) {
                     kawarp.start();
@@ -90,13 +95,13 @@ window.AxioShaderEngine = (function() {
             }
             const isPlaying = typeof audioPlayer !== 'undefined' && !audioPlayer.paused;
             let targetWarp = 0.85;
-            let targetSpeed = 0.24;
+            let targetSpeed = Math.max(0.1, Math.min(5.0, 0.24 * userSpeedScale));
             if (isPlaying) {
                 const t = performance.now() * 0.001;
                 const rPulse = (Math.sin(t * 3.8) * 0.5 + 0.5) * 0.25;
                 beatPulse = Math.max(beatPulse, rPulse);
                 targetWarp = Math.min(0.92, 0.86 + beatPulse * 0.045);
-                targetSpeed = 0.72 + beatPulse * 0.14;
+                targetSpeed = Math.max(0.1, Math.min(5.0, (0.72 + beatPulse * 0.14) * userSpeedScale));
                 beatPulse *= 0.94;
             } else {
                 beatPulse *= 0.88;
@@ -138,20 +143,46 @@ window.AxioShaderEngine = (function() {
         } catch(e) {}
     }
 
-    function setHighlightClamp(amount, highlightLum) {
+    function applyCanvasFilter() {
         if (!canvas) canvas = document.getElementById('webgl-shader-canvas');
         if (!canvas) return;
-        if (!amount || amount <= 0.001) {
-            canvas.style.filter = 'blur(14px) brightness(0.76)';
+        const mult = userBrightnessScale;
+        if (!lastClampAmount || lastClampAmount <= 0.001) {
+            canvas.style.filter = `blur(14px) brightness(${(0.76 * mult).toFixed(3)})`;
             if (kawarp) kawarp.tintIntensity = 0.20;
             return;
         }
-        const lum = typeof highlightLum === 'number' ? highlightLum : 0.88;
+        const lum = typeof lastHighlightLum === 'number' ? lastHighlightLum : 0.88;
         const bright = window.AxioArtworkBrightness
-            ? window.AxioArtworkBrightness.brightnessForHighlight(lum, Math.min(1, amount * 0.75))
-            : Math.max(0.38, 1 - amount * 0.48);
-        canvas.style.filter = `blur(14px) brightness(${(bright * 0.78).toFixed(3)}) saturate(1.08)`;
+            ? window.AxioArtworkBrightness.brightnessForHighlight(lum, Math.min(1, lastClampAmount * 0.75))
+            : Math.max(0.38, 1 - lastClampAmount * 0.48);
+        canvas.style.filter = `blur(14px) brightness(${(bright * 0.78 * mult).toFixed(3)}) saturate(1.08)`;
         if (kawarp) kawarp.tintIntensity = 0.30;
+    }
+
+    function setHighlightClamp(amount, highlightLum) {
+        lastClampAmount = amount || 0;
+        lastHighlightLum = typeof highlightLum === 'number' ? highlightLum : 0.88;
+        applyCanvasFilter();
+    }
+
+    function setBrightnessScale(scale) {
+        const parsed = Number(scale);
+        userBrightnessScale = Number.isFinite(parsed) ? Math.max(0.35, Math.min(2.2, parsed)) : 1.0;
+        applyCanvasFilter();
+    }
+
+    function setSpeedScale(scale) {
+        const parsed = Number(scale);
+        userSpeedScale = Number.isFinite(parsed) ? Math.max(0.25, Math.min(4.5, parsed)) : 1.0;
+        if (kawarp) {
+            const isPlaying = typeof audioPlayer !== 'undefined' && !audioPlayer.paused;
+            const base = isPlaying ? 0.72 : 0.24;
+            const nextSpeed = Math.max(0.1, Math.min(5.0, base * userSpeedScale));
+            currentSpeed = nextSpeed;
+            kawarp.animationSpeed = nextSpeed;
+            if (isRunning && !document.hidden) startBeatLoop();
+        }
     }
 
     function loadGradient(colors, angle = 135) {
@@ -211,6 +242,8 @@ window.AxioShaderEngine = (function() {
         loadImage,
         loadGradient,
         setHighlightClamp,
+        setBrightnessScale,
+        setSpeedScale,
         triggerBeat,
         get instance() { return kawarp; }
     };
@@ -2489,7 +2522,7 @@ function onPlayerStateChange(event) {
         const SETTINGS_KEY = 'app_settings_v1';
         const DEFAULT_SETTINGS = {
             accentColor: '#ffffff', accentRgb: '255,255,255',
-            bgBrightness: 50, glassBlur: '30px', cardLayout: 'vinyl',
+            bgBrightness: 50, liquidSpeed: 100, glassBlur: '30px', cardLayout: 'vinyl',
             audioQuality: 'hq', playbackSpeed: 100, crossfade: 3,
             autoplay: true, sleepTimerMins: 0,
             normalizeVolume: false, lyricsFontSize: 'medium',
@@ -2562,8 +2595,17 @@ function onPlayerStateChange(event) {
             const luminance = (0.299 * (rgbArr[0] || 255) + 0.587 * (rgbArr[1] || 255) + 0.114 * (rgbArr[2] || 255)) / 255;
             const accentFg = luminance > 0.65 ? '#0a0a0c' : '#ffffff';
             root.style.setProperty('--accent-fg', accentFg);
-            // Background brightness
-            root.style.setProperty('--bg-brightness', s.bgBrightness / 100);
+            // Background brightness & Liquid speed
+            const bgPct = Number.isFinite(Number(s.bgBrightness)) ? Number(s.bgBrightness) : 50;
+            root.style.setProperty('--bg-brightness', bgPct / 100);
+            root.style.setProperty('--webgl-brightness', ((0.76 * bgPct) / 50).toFixed(3));
+            if (window.AxioShaderEngine?.setBrightnessScale) {
+                window.AxioShaderEngine.setBrightnessScale(bgPct / 50);
+            }
+            const liqPct = Number.isFinite(Number(s.liquidSpeed)) ? Number(s.liquidSpeed) : 100;
+            if (window.AxioShaderEngine?.setSpeedScale) {
+                window.AxioShaderEngine.setSpeedScale(liqPct / 100);
+            }
             // Glass blur
             root.style.setProperty('--glass-blur', s.glassBlur);
             // Title font: Apple Music System Font Stack
@@ -2668,7 +2710,15 @@ function onPlayerStateChange(event) {
                 customPicker.value = s.accentColor;
             }
             const bbs = document.getElementById('bg-brightness-slider');
-            if (bbs) bbs.value = s.bgBrightness;
+            const bgPct = Number.isFinite(Number(s.bgBrightness)) ? Number(s.bgBrightness) : 50;
+            if (bbs) bbs.value = bgPct;
+            const bbl = document.getElementById('bg-brightness-label');
+            if (bbl) bbl.textContent = `${bgPct}%`;
+            const lssSpeed = document.getElementById('bg-liquid-speed-slider');
+            const liqPct = Number.isFinite(Number(s.liquidSpeed)) ? Number(s.liquidSpeed) : 100;
+            if (lssSpeed) lssSpeed.value = liqPct;
+            const lsl = document.getElementById('bg-liquid-speed-label');
+            if (lsl) lsl.textContent = `${(liqPct / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}x`;
             const gbs = document.getElementById('glass-blur-select');
             if (gbs) gbs.value = s.glassBlur;
             const cls = document.getElementById('card-layout-select');
@@ -2747,7 +2797,16 @@ function onPlayerStateChange(event) {
             }
             // Background brightness
             document.getElementById('bg-brightness-slider')?.addEventListener('input', (e) => {
-                appSettings.bgBrightness = parseInt(e.target.value);
+                appSettings.bgBrightness = parseInt(e.target.value, 10) || 50;
+                const bbl = document.getElementById('bg-brightness-label');
+                if (bbl) bbl.textContent = `${appSettings.bgBrightness}%`;
+                saveSettings(appSettings); applySettings(appSettings);
+            });
+            // Liquid motion speed
+            document.getElementById('bg-liquid-speed-slider')?.addEventListener('input', (e) => {
+                appSettings.liquidSpeed = parseInt(e.target.value, 10) || 100;
+                const lsl = document.getElementById('bg-liquid-speed-label');
+                if (lsl) lsl.textContent = `${(appSettings.liquidSpeed / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}x`;
                 saveSettings(appSettings); applySettings(appSettings);
             });
             // Glass blur

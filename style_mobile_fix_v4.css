@@ -79,9 +79,9 @@
             pointer-events: none;
             overflow: hidden;
             opacity: 1;
-            filter: blur(14px) brightness(0.76);
+            filter: blur(14px) brightness(var(--webgl-brightness, 0.76));
             transform: scale(1.05);
-            transition: opacity 0.8s ease;
+            transition: opacity 0.8s ease, filter 0.18s ease-out;
         }
 
         body.pitch-black-mode #webgl-shader-canvas {
