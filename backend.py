@@ -607,6 +607,17 @@ async def get_cover(q: str = "", yt_thumb: str = "", vid: str = "", hd: bool = F
     return Response(status_code=404)
 
 # Live search suggestions — returns songs, artists, albums mixed
+def _join_artists(item: dict, fallback: str = "Unknown") -> str:
+    """Return comma-separated artist names from a ytmusicapi result dict."""
+    if not isinstance(item, dict):
+        return fallback
+    arts = item.get("artists")
+    if isinstance(arts, list) and arts:
+        names = [str(a.get("name")).strip() for a in arts if isinstance(a, dict) and a.get("name")]
+        if names:
+            return ", ".join(names)
+    return (item.get("artist") or item.get("uploader") or item.get("description") or fallback)
+
 @app.get("/api/suggest")
 async def suggest(q: str, filter: str = "all"):
     if not q or len(q.strip()) < 2:
@@ -638,12 +649,14 @@ async def suggest(q: str, filter: str = "all"):
             r_type = item.get("resultType", filter if filter != "all" else None)
             
             if r_type == "song":
-                artist = item["artists"][0]["name"] if item.get("artists") else "Unknown"
+                artist = _join_artists(item)
                 thumbnails = item.get("thumbnails", [])
                 thumb = thumbnails[-1]["url"] if thumbnails else ""
+                album_obj = item.get("album") if isinstance(item.get("album"), dict) else {}
                 results.append({
                     "type": "song", "title": item["title"], "artist": artist,
                     "cover": thumb, "thumbnails": thumbnails, "videoId": item.get("videoId", ""),
+                    "albumId": album_obj.get("id", ""), "album": album_obj.get("name", ""),
                     "query": f"{item['title']} {artist}"
                 })
             elif r_type == "artist":
@@ -666,7 +679,7 @@ async def suggest(q: str, filter: str = "all"):
                     "query": artist_name
                 })
             elif r_type == "album":
-                artist = item["artists"][0]["name"] if item.get("artists") else "Unknown"
+                artist = _join_artists(item)
                 thumbnails = item.get("thumbnails", [])
                 thumb = thumbnails[-1]["url"] if thumbnails else ""
                 results.append({
@@ -675,7 +688,7 @@ async def suggest(q: str, filter: str = "all"):
                     "query": f"{item['title']} {artist} album"
                 })
             elif r_type == "video":
-                artist = item["artists"][0]["name"] if item.get("artists") else "Unknown"
+                artist = _join_artists(item)
                 thumbnails = item.get("thumbnails", [])
                 thumb = thumbnails[-1]["url"] if thumbnails else ""
                 results.append({
@@ -820,7 +833,7 @@ async def search_category(q: str, type: str):
             out = []
             for r in res:
                 title = r.get("title") or r.get("artist") or "Unknown"
-                artist_name = r["artists"][0]["name"] if r.get("artists") else "Unknown"
+                artist_name = _join_artists(r)
                 if type == "artists":
                     title = r.get("artist") or (r["artists"][0]["name"] if r.get("artists") else r.get("title", "Unknown"))
                     artist_name = ""
@@ -877,11 +890,17 @@ async def search(q: str):
         
         if results:
             entry = results[0]
-            artist = entry["artists"][0]["name"] if entry.get("artists") else "Unknown"
+            artist = _join_artists(entry)
             thumbnail = entry["thumbnails"][-1]["url"] if entry.get("thumbnails") else ""
             if not thumbnail and entry.get("videoId"):
                 thumbnail = f"https://img.youtube.com/vi/{entry['videoId']}/hqdefault.jpg"
-            
+            album_obj = entry.get("album") if isinstance(entry.get("album"), dict) else {}
+            artist_ids = [
+                {"name": a.get("name"), "id": a.get("id") or ""}
+                for a in (entry.get("artists") or [])
+                if isinstance(a, dict) and a.get("name")
+            ]
+
             res_data = {
                 "id": entry.get("videoId"),
                 "videoId": entry.get("videoId"),
@@ -889,7 +908,10 @@ async def search(q: str):
                 "thumbnail": thumbnail,
                 "cover": thumbnail,
                 "uploader": artist,
-                "artist": artist
+                "artist": artist,
+                "artistIds": artist_ids,
+                "albumId": album_obj.get("id", ""),
+                "album": album_obj.get("name", ""),
             }
             API_CACHE[cache_key] = {'time': time.time(), 'data': res_data}
             return res_data
@@ -1127,7 +1149,7 @@ def _parse_wp_track(t: dict):
     thumbs = t.get('thumbnail') or t.get('thumbnails') or []
     return {
         'videoId': vid, 'title': ttl,
-        'artist': names[0] if names else 'Unknown',
+        'artist': ", ".join(names) if names else 'Unknown',
         'all_artists': names,
         'cover': thumbs[-1].get('url', '') if thumbs else '',
         'atv': t.get('videoType') == 'MUSIC_VIDEO_TYPE_ATV',
@@ -1642,7 +1664,7 @@ async def _resolve_taste_picks(taste_artists: str = "", taste_genres: str = ""):
             title = (item.get("title") or "").strip()
             if not vid or not title:
                 continue
-            artist_name = item["artists"][0]["name"] if item.get("artists") else (item.get("artist") or "Unknown")
+            artist_name = _join_artists(item)
             if _is_unwanted_track(title, artist_name):
                 continue
             norm = re.sub(r"[^\w\s]", "", title.lower()).strip()
@@ -1720,7 +1742,7 @@ async def get_quick_picks(seeds: str = "", history: str = "", taste_artists: str
                 b_id = item.get("browseId") or ""
                 c_type = "playlist" if p_id else ("artist" if "artist" in b_id.lower() else ("album" if b_id else "song"))
                 if c_type == "song" and vid:
-                    art = item.get("artists", [{}])[0].get("name") if item.get("artists") else (item.get("description") or "Unknown")
+                    art = _join_artists(item)
                     thumb = item.get("thumbnails", [{}])[-1].get("url") if item.get("thumbnails") else ""
                     parsed = {"title": item.get("title", ""), "artist": art, "cover": thumb, "videoId": vid, "type": "song"}
                     all_home_songs.append(parsed)
@@ -1773,11 +1795,7 @@ async def get_home(seeds: str = "", history: str = "", taste_artists: str = "", 
                 item_title = (item.get("title") or "").strip()
                 if not item_title:
                     continue
-                artist_name = "Unknown"
-                if item.get("artists"):
-                    artist_name = item["artists"][0]["name"]
-                elif item.get("description"):
-                    artist_name = item["description"]
+                artist_name = _join_artists(item)
                 
                 thumbnail = ""
                 if item.get("thumbnails"):

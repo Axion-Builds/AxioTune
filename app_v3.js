@@ -1875,7 +1875,7 @@ function onPlayerStateChange(event) {
             window._preserveQueue = true;
             renderQueue();
             const first = shuffled[0];
-            window._forceQueueSong = { videoId: first.id || first.videoId, title: first.title, artist: first.artist, cover: first.cover };
+            window._forceQueueSong = { videoId: first.id || first.videoId, title: first.title, artist: first.artist, cover: first.cover, localPlaylistId: pl.id };
             songSearchInput.value = `${first.title} ${first.artist}`;
             searchBtn.click();
             if (typeof showPlayer === 'function') showPlayer();
@@ -5096,6 +5096,84 @@ function onPlayerStateChange(event) {
             }).catch(e => console.warn("Failed to decode HD cover for queue", e));
         }
 
+        // ── Clickable Player Title (Album/Playlist) & Multi-Artist Links ──
+        function setPlayerTitleAndArtists(meta) {
+            const titleEl = document.getElementById('track-title');
+            const artistEl = document.getElementById('track-artist');
+            const title = (meta?.title || '').trim();
+            const artistStr = (meta?.artist || meta?.uploader || 'Unknown').trim();
+
+            if (titleEl) {
+                titleEl.textContent = title;
+                const canLinkTitle = Boolean(title && !/ready to stream/i.test(title));
+                titleEl.classList.toggle('is-link', canLinkTitle);
+                titleEl.onclick = canLinkTitle ? async (e) => {
+                    e.stopPropagation();
+                    const cur = currentSongMeta || meta || {};
+                    if (cur.localPlaylistId && typeof window.openPlaylistPage === 'function') {
+                        window.openPlaylistPage(cur.localPlaylistId);
+                        return;
+                    }
+                    if (cur.playlistId && typeof window.showRemotePlaylistPage === 'function') {
+                        window.showRemotePlaylistPage(cur.playlistId);
+                        return;
+                    }
+                    if (window._currentOpenPlaylist && Array.isArray(window._currentOpenPlaylist.songs)) {
+                        const vid = cur.videoId || cur.id || currentVideoId;
+                        const matched = window._currentOpenPlaylist.songs.some(s => (s.videoId || s.id) === vid || s.title === cur.title);
+                        if (matched && typeof window.openPlaylistPage === 'function') {
+                            window.openPlaylistPage(window._currentOpenPlaylist.id);
+                            return;
+                        }
+                    }
+                    if (cur.albumId && typeof showAlbumPage === 'function') {
+                        showAlbumPage(cur.albumId);
+                        return;
+                    }
+                    try {
+                        const q = `${cur.title || title} ${cur.artist || artistStr}`.trim();
+                        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.albumId && typeof showAlbumPage === 'function') {
+                                cur.albumId = data.albumId;
+                                showAlbumPage(data.albumId);
+                                return;
+                            }
+                        }
+                    } catch(err) {}
+                    if (typeof window.showLibrary === 'function') window.showLibrary();
+                } : null;
+            }
+
+            if (artistEl) {
+                artistEl.innerHTML = '';
+                const parts = artistStr.split(/\s*,\s*|\s*&\s*|\s+feat\.?\s+|\s+ft\.?\s+/i).map(s => s.trim()).filter(Boolean);
+                const idMap = new Map();
+                if (Array.isArray(meta?.artistIds)) {
+                    meta.artistIds.forEach(a => {
+                        if (a && a.name && a.id) idMap.set(a.name.toLowerCase(), a.id);
+                    });
+                }
+                const names = parts.length > 0 ? parts : [artistStr];
+                names.forEach((name, idx) => {
+                    if (idx > 0) artistEl.appendChild(document.createTextNode(', '));
+                    const span = document.createElement('span');
+                    span.className = 'player-artist-link';
+                    span.textContent = name;
+                    span.title = `Open ${name}`;
+                    span.onclick = (e) => {
+                        e.stopPropagation();
+                        if (/^(unknown|unknown artist|axiotune)$/i.test(name)) return;
+                        const targetId = idMap.get(name.toLowerCase()) || name;
+                        if (typeof showArtistPage === 'function') showArtistPage(targetId);
+                    };
+                    artistEl.appendChild(span);
+                });
+            }
+        }
+        window.setPlayerTitleAndArtists = setPlayerTitleAndArtists;
+
         // ── Reliable queue navigation ──
         function playQueueIndex(idx) {
             if (idx < 0 || idx >= queueList.length) return;
@@ -5112,8 +5190,7 @@ function onPlayerStateChange(event) {
                 // Local File Pipeline Bypass
                 isSongLoaded = true;
                 currentSongMeta = song;
-                document.getElementById('track-title').textContent = song.title;
-                document.getElementById('track-artist').textContent = song.artist;
+                setPlayerTitleAndArtists(song);
                 miniTitle.textContent = song.title;
                 miniArtist.textContent = song.artist;
                 syncBitChordMobileHeader(song.title, song.artist, song.cover);
@@ -5143,7 +5220,11 @@ function onPlayerStateChange(event) {
                 videoId: song.videoId,
                 title: song.title,
                 artist: song.artist,
-                cover: song.cover || ''
+                cover: song.cover || '',
+                albumId: song.albumId || '',
+                playlistId: song.playlistId || '',
+                localPlaylistId: song.localPlaylistId || '',
+                artistIds: song.artistIds || []
             };
             
             // Enable control buttons
@@ -5151,9 +5232,8 @@ function onPlayerStateChange(event) {
             nextBtn.disabled = false;
             prevBtn.disabled = false;
 
-            // UI Text Update
-            document.getElementById('track-title').textContent = song.title;
-            document.getElementById('track-artist').textContent = song.artist;
+            // UI Text Update (clickable title + individual artist links)
+            setPlayerTitleAndArtists(currentSongMeta);
             miniTitle.textContent = song.title;
             miniArtist.textContent = song.artist;
 
@@ -5294,7 +5374,11 @@ function onPlayerStateChange(event) {
                         title: forced.title,
                         uploader: forced.artist || forced.uploader || 'Unknown',
                         artist: forced.artist || forced.uploader || 'Unknown',
-                        thumbnail: forced.thumbnail || forced.cover || ''
+                        thumbnail: forced.thumbnail || forced.cover || '',
+                        albumId: forced.albumId || '',
+                        playlistId: forced.playlistId || '',
+                        localPlaylistId: forced.localPlaylistId || '',
+                        artistIds: forced.artistIds || []
                     };
                 } else {
                     const ytRes = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
@@ -5324,11 +5408,21 @@ function onPlayerStateChange(event) {
                     window._preserveQueue = false; // consume
                 }
 
-                // Immediately update UI with what we have
-                trackTitleEl.textContent = songData.title;
-                trackArtistEl.textContent = songData.uploader;
+                // Immediately update UI with clickable track title & individual artist links
+                currentSongMeta = {
+                    id: currentVideoId,
+                    videoId: currentVideoId,
+                    title: songData.title,
+                    artist: songData.artist || songData.uploader || 'Unknown',
+                    cover: songData.thumbnail || songData.cover || '',
+                    albumId: songData.albumId || '',
+                    playlistId: songData.playlistId || '',
+                    localPlaylistId: songData.localPlaylistId || '',
+                    artistIds: songData.artistIds || []
+                };
+                setPlayerTitleAndArtists(currentSongMeta);
                 miniTitle.textContent = songData.title;
-                miniArtist.textContent = songData.uploader;
+                miniArtist.textContent = currentSongMeta.artist;
                 trackTitleEl.classList.remove('title-changing');
                 void trackTitleEl.offsetWidth;
                 trackTitleEl.classList.add('title-changing');
