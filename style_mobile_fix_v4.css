@@ -14217,6 +14217,71 @@ body.white-poster-scrim #player-screen::before {
     }
 }
 
+/* ===== END-OF-LYRICS CREDITS FOOTER ===== */
+.axio-lyrics-credits {
+    margin: 28px 0 10px 0;
+    padding: 18px 0 8px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.56);
+    text-align: left;
+    pointer-events: auto;
+    transform: none !important;
+    filter: none !important;
+    opacity: 0.92;
+}
+#lyrics-container .axio-lyrics-credits {
+    margin: 24px auto 8px auto;
+    width: 100%;
+    max-width: 680px;
+}
+.axio-lc-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.axio-lc-kicker {
+    color: rgba(255, 255, 255, 0.44);
+    font-weight: 500;
+}
+.axio-lc-val {
+    color: rgba(255, 255, 255, 0.84);
+    font-weight: 600;
+}
+.axio-lc-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.72);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 2px 9px;
+}
+.axio-lc-link {
+    color: rgba(255, 255, 255, 0.78);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+.axio-lc-link:hover {
+    color: #ffffff;
+    border-color: #ffffff;
+}
+@media (max-width: 768px) {
+    #lyrics-container .axio-lyrics-credits {
+        font-size: 0.8rem;
+        padding: 16px 6px 8px 6px;
+    }
+}
+
+
 
 
 

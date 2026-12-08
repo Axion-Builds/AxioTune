@@ -1929,6 +1929,41 @@ def _ttml_get_attr(el, name: str):
             return v
     return None
 
+def extract_ttml_songwriters(ttml_text: str) -> list:
+    """Extract unique songwriter names from TTML <songwriter> metadata tags if present."""
+    if not ttml_text or "songwriter" not in ttml_text.lower():
+        return []
+    writers = []
+    seen = set()
+
+    def _add(name: str):
+        cleaned = re.sub(r"<[^>]+>", "", name or "").strip()
+        if cleaned and cleaned.lower() not in seen:
+            seen.add(cleaned.lower())
+            writers.append(cleaned)
+
+    try:
+        sanitized = re.sub(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)', '&amp;', ttml_text)
+        root = ET.fromstring(sanitized)
+        for el in root.iter():
+            if _ttml_local_name(el.tag) == "songwriter":
+                _add("".join(el.itertext()))
+    except Exception:
+        pass
+
+    if not writers:
+        for m in re.findall(r"<songwriter\b[^>]*>(.*?)</songwriter>", ttml_text, re.DOTALL | re.IGNORECASE):
+            _add(m)
+
+    return writers[:8]
+
+def _clean_source_credit(raw_source: str) -> str:
+    txt = (raw_source or "").strip()
+    if not txt:
+        return ""
+    txt = re.sub(r"^\s*source\s*:\s*", "", txt, flags=re.IGNORECASE).strip()
+    return txt[:80]
+
 def _tag_bracket_background_words(words: list):
     """If no explicit x-bg tags exist, mark trailing (...) parenthetical words as background vocals."""
     if not words or any(w.get("isBackground") for w in words):
@@ -2317,6 +2352,7 @@ async def fetch_lrcred_lyrics(title: str, artist: str, client: httpx.AsyncClient
                                 parsed_ttml = parse_ttml_lyrics(ttml_res.text)
                                 if parsed_ttml:
                                     has_words = any(len(l.get("words", [])) > 1 for l in parsed_ttml)
+                                    writers = extract_ttml_songwriters(ttml_res.text)
                                     return {
                                         "id": "lrcred",
                                         "provider": "lrc.red",
@@ -2324,7 +2360,8 @@ async def fetch_lrcred_lyrics(title: str, artist: str, client: httpx.AsyncClient
                                         "name": f"lrc.red • {artist_name}",
                                         "type": "word_synced" if has_words else "line_synced",
                                         "lines": parsed_ttml,
-                                        "raw_lrc": ttml_res.text
+                                        "raw_lrc": ttml_res.text,
+                                        "songwriters": writers
                                     }
                         except Exception:
                             pass
@@ -2573,7 +2610,8 @@ async def fetch_betterlyrics_lyrics(title: str, artist: str, client: httpx.Async
                         "name": f"BetterLyrics • {artist}",
                         "type": "word_synced" if has_words else "line_synced",
                         "lines": parsed,
-                        "raw_lrc": ttml
+                        "raw_lrc": ttml,
+                        "songwriters": extract_ttml_songwriters(ttml)
                     }
     except Exception:
         pass
@@ -2596,8 +2634,10 @@ async def fetch_unison_lyrics(videoId: str, title: str, artist: str, client: htt
         if not raw or not isinstance(raw, str):
             return None
         fmt = str(data.get("format") or "").lower()
+        songwriters = []
         if fmt == "ttml" or "<tt" in raw.lower():
             parsed = parse_ttml_lyrics(raw)
+            songwriters = extract_ttml_songwriters(raw)
             has_words = bool(parsed and any(len(l.get("words", [])) > 1 for l in parsed))
             lyr_type = "word_synced" if has_words else "line_synced"
         else:
@@ -2617,6 +2657,8 @@ async def fetch_unison_lyrics(videoId: str, title: str, artist: str, client: htt
             "type": lyr_type,
             "lines": parsed,
             "raw_lrc": raw,
+            "songwriters": songwriters,
+            "curator": sub_name,
             "attribution_url": f"{base}/song/{vid}" if vid else base,
             "submitter_url": f"{base}/curator/{sub_key}" if sub_key else "",
         }
@@ -2885,17 +2927,20 @@ async def get_lyrics(
                                                         final_lines.append(l)
                                                     else:
                                                         final_lines.append({'time': curr_time, 'text': l['text']})
+                                                yt_credit = _clean_source_credit(m_data.get('sourceMessage', ''))
                                                 if final_lines:
                                                     return {
                                                         'type': 'line_synced',
-                                                        'lines': final_lines
+                                                        'lines': final_lines,
+                                                        'lyric_partner': yt_credit
                                                     }
                                             else:
                                                 plain = '\n'.join([x.get('lyricLine', '') for x in raw_lines if x.get('lyricLine')])
                                                 if plain:
                                                     return {
                                                         'type': 'plain_text',
-                                                        'lyrics': plain
+                                                        'lyrics': plain,
+                                                        'lyric_partner': _clean_source_credit(m_data.get('sourceMessage', ''))
                                                     }
                                     except Exception:
                                         pass
@@ -2906,7 +2951,8 @@ async def get_lyrics(
                                         if lyr and lyr.get('lyrics'):
                                             return {
                                                 'type': 'plain_text',
-                                                'lyrics': lyr.get('lyrics')
+                                                'lyrics': lyr.get('lyrics'),
+                                                'lyric_partner': _clean_source_credit(lyr.get('source', ''))
                                             }
                                     except Exception:
                                         pass
@@ -2935,6 +2981,7 @@ async def get_lyrics(
         if yt_task and len(results) > len(tasks):
             yt_res = results[-1]
             if isinstance(yt_res, dict):
+                yt_partner = yt_res.get("lyric_partner", "")
                 if yt_res.get("type") == "line_synced" and yt_res.get("lines"):
                     sources.append({
                         "id": "ytmusic",
@@ -2942,7 +2989,8 @@ async def get_lyrics(
                         "provider_badge": "YT Music",
                         "name": "YouTube Music (Official)",
                         "type": "line_synced",
-                        "lines": yt_res.get("lines", [])
+                        "lines": yt_res.get("lines", []),
+                        "lyric_partner": yt_partner
                     })
                 elif yt_res.get("lyrics"):
                     sources.append({
@@ -2951,11 +2999,28 @@ async def get_lyrics(
                         "provider_badge": "YT Music",
                         "name": "YouTube Music (Official)",
                         "type": "plain_text",
-                        "lyrics": yt_res.get("lyrics", "")
+                        "lyrics": yt_res.get("lyrics", ""),
+                        "lyric_partner": yt_partner
                     })
 
-        # Strict Guarantee: Any non-word_synced source must never contain word timestamps
+        # Collect shared track credits (songwriters from TTML + YT lyric partner) across found sources
+        shared_writers = []
+        seen_writers = set()
+        shared_partner = ""
         for s in sources:
+            for w in (s.get("songwriters") or []):
+                wl = w.lower()
+                if wl not in seen_writers:
+                    seen_writers.add(wl)
+                    shared_writers.append(w)
+            if not shared_partner and s.get("lyric_partner"):
+                shared_partner = s["lyric_partner"]
+
+        for s in sources:
+            if not s.get("songwriters") and shared_writers:
+                s["songwriters"] = shared_writers
+            if not s.get("lyric_partner") and shared_partner:
+                s["lyric_partner"] = shared_partner
             if s.get("type") != "word_synced" and "lines" in s and isinstance(s["lines"], list):
                 for l in s["lines"]:
                     if isinstance(l, dict):
@@ -2987,6 +3052,16 @@ async def get_lyrics(
             active_source = sources[0]
 
     if active_source:
+        active_credits = {
+            "provider": active_source.get("provider_badge") or active_source.get("provider") or "",
+            "source_name": active_source.get("name") or "",
+            "type": active_source.get("type") or "",
+            "songwriters": active_source.get("songwriters") or [],
+            "curator": active_source.get("curator") or "",
+            "lyric_partner": active_source.get("lyric_partner") or "",
+            "attribution_url": active_source.get("attribution_url") or "",
+            "submitter_url": active_source.get("submitter_url") or "",
+        }
         res = {
             "status": "success",
             "type": active_source.get("type"),
@@ -2996,6 +3071,7 @@ async def get_lyrics(
             "source": active_source.get("name"),
             "provider": active_source.get("provider"),
             "provider_badge": active_source.get("provider_badge", active_source.get("provider", "")),
+            "credits": active_credits,
             "sources": sources
         }
         LYRICS_CACHE[cache_key] = {'time': time.time(), 'data': res}

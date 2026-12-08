@@ -4624,6 +4624,16 @@ function onPlayerStateChange(event) {
 
             window._lyricsProviderBadge = src.provider_badge || src.provider || src.name || 'Lyrics';
             window._currentLyricsType = src.type;
+            window._currentLyricsCredits = {
+                provider: src.provider_badge || src.provider || src.name || 'Lyrics',
+                source_name: src.name || '',
+                type: src.type || '',
+                songwriters: Array.isArray(src.songwriters) ? src.songwriters : (window._currentLyricsCredits?.songwriters || []),
+                curator: src.curator || '',
+                lyric_partner: src.lyric_partner || (window._currentLyricsCredits?.lyric_partner || ''),
+                attribution_url: src.attribution_url || '',
+                submitter_url: src.submitter_url || ''
+            };
 
             if ((src.type === 'word_synced' || src.type === 'line_synced') && src.lines && src.lines.length > 0) {
                 window._currentPlainTextLyrics = '';
@@ -4939,6 +4949,27 @@ function onPlayerStateChange(event) {
                             }
                             window._lyricsProviderBadge = ytData.provider_badge || ytData.provider || 'Lyrics';
                             window._currentLyricsType = ytData.type || 'none';
+                            const activeMeta = Array.isArray(ytData.sources)
+                                ? (ytData.sources[window._currentLyricsSourceIndex] || ytData.sources[0] || {})
+                                : {};
+                            window._currentLyricsCredits = ytData.credits ? {
+                                ...ytData.credits,
+                                provider: activeMeta.provider_badge || activeMeta.provider || ytData.credits.provider || window._lyricsProviderBadge,
+                                source_name: activeMeta.name || ytData.credits.source_name || '',
+                                type: activeMeta.type || ytData.type || '',
+                                curator: activeMeta.curator || ytData.credits.curator || '',
+                                attribution_url: activeMeta.attribution_url || ytData.credits.attribution_url || '',
+                                submitter_url: activeMeta.submitter_url || ytData.credits.submitter_url || ''
+                            } : {
+                                provider: window._lyricsProviderBadge,
+                                source_name: ytData.source || '',
+                                type: ytData.type || '',
+                                songwriters: activeMeta.songwriters || [],
+                                curator: activeMeta.curator || '',
+                                lyric_partner: activeMeta.lyric_partner || '',
+                                attribution_url: activeMeta.attribution_url || '',
+                                submitter_url: activeMeta.submitter_url || ''
+                            };
 
                             if ((ytData.type === 'word_synced' || ytData.type === 'line_synced') && ytData.lines && ytData.lines.length > 0) {
                                 lyricsType = ytData.type;
@@ -4972,6 +5003,8 @@ function onPlayerStateChange(event) {
                                     type: lyricsType,
                                     lines: fetchedLines
                                 });
+                                window._lyricsProviderBadge = 'LRCLib';
+                                window._currentLyricsCredits = { provider: 'LRCLib', source_name: `LRCLib • ${cleanArtist}`, type: lyricsType, songwriters: [] };
                             } else if (lrcData.plainLyrics) {
                                 plainTextLyrics = lrcData.plainLyrics;
                                 lyricsType = 'plain_text';
@@ -4983,6 +5016,8 @@ function onPlayerStateChange(event) {
                                     type: 'plain_text',
                                     lyrics: plainTextLyrics
                                 });
+                                window._lyricsProviderBadge = 'LRCLib';
+                                window._currentLyricsCredits = { provider: 'LRCLib', source_name: `LRCLib (Plain) • ${cleanArtist}`, type: 'plain_text', songwriters: [] };
                             }
                         }
                     } catch (lrcErr) { console.warn("LRCLIB fallback failed:", lrcErr); }
@@ -5736,10 +5771,62 @@ function onPlayerStateChange(event) {
             });
 
             if (lyricsContainer) {
+                const creditsEl = window.buildLyricsCreditsElement ? window.buildLyricsCreditsElement() : null;
+                if (creditsEl) wrapper.appendChild(creditsEl);
                 lyricsContainer.appendChild(wrapper);
             }
             window.updateLyricsDockUI();
         }
+        window.buildLyricsCreditsElement = function(creditsObj) {
+            const c = creditsObj || window._currentLyricsCredits;
+            const prov = (c && c.provider) || window._lyricsProviderBadge || '';
+            if (!prov) return null;
+            const footer = document.createElement('footer');
+            footer.className = 'axio-lyrics-credits';
+            footer.setAttribute('aria-label', 'Lyrics credits');
+            const esc = (s) => String(s || '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+            const writers = Array.isArray(c?.songwriters) ? c.songwriters.filter(Boolean) : [];
+            const partner = (c?.lyric_partner || '').trim();
+            const showPartner = partner && !prov.toLowerCase().includes(partner.toLowerCase());
+            const typeMap = { word_synced: 'Word-by-Word', line_synced: 'Line-Synced', plain_text: 'Plain Text' };
+            const syncLabel = typeMap[c?.type || window._currentLyricsType] || '';
+            const rows = [];
+            if (writers.length > 0) {
+                rows.push(`<div class="axio-lc-row"><span class="axio-lc-kicker">Written by</span><span class="axio-lc-val">${esc(writers.join(', '))}</span></div>`);
+            }
+            rows.push(
+                `<div class="axio-lc-row">` +
+                `<span class="axio-lc-kicker">Lyrics via</span>` +
+                `<span class="axio-lc-val">${esc(prov)}</span>` +
+                (showPartner ? `<span class="axio-lc-kicker">· Partner:</span><span class="axio-lc-val">${esc(partner)}</span>` : '') +
+                (syncLabel ? `<span class="axio-lc-badge">${esc(syncLabel)}</span>` : '') +
+                `</div>`
+            );
+            const curator = (c?.curator || '').trim();
+            const attrUrl = c?.attribution_url || '';
+            const subUrl = c?.submitter_url || '';
+            if (curator || attrUrl || subUrl) {
+                const links = [];
+                if (attrUrl) links.push(`<a class="axio-lc-link" href="${esc(attrUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">View Source</a>`);
+                if (subUrl) links.push(`<a class="axio-lc-link" href="${esc(subUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Curator</a>`);
+                rows.push(
+                    `<div class="axio-lc-row">` +
+                    (curator ? `<span class="axio-lc-kicker">Synced by</span><span class="axio-lc-val">${esc(curator)}</span>` : '') +
+                    (links.length ? links.join(' ') : '') +
+                    `</div>`
+                );
+            }
+            footer.innerHTML = rows.join('');
+            return footer;
+        };
+        window.mountBraccatoCreditsFooter = function() {
+            const host = document.getElementById('braccato-desktop-lyrics');
+            const cont = host?.querySelector('.blyrics-container');
+            if (!cont) return;
+            cont.querySelectorAll(':scope > .axio-lyrics-credits').forEach(n => n.remove());
+            const el = window.buildLyricsCreditsElement();
+            if (el) cont.appendChild(el);
+        };
         window.renderPlainLyrics = renderPlainLyrics;
         window.renderLyrics = renderLyrics;
         window.getLyricsData = function() { return lyricsData; };
@@ -5779,6 +5866,12 @@ function onPlayerStateChange(event) {
             if (window.innerWidth > 768 && window._currentLyricsType !== 'plain_text' && window.AxioBraccato) {
                 bindBraccatoClock();
                 if (window.AxioBraccato.setLyrics(lyricsData, window._currentLyricsType, rightPanel)) {
+                    const brHost = document.getElementById('braccato-desktop-lyrics');
+                    if (brHost && !brHost._axioCreditsWired) {
+                        brHost._axioCreditsWired = true;
+                        brHost.addEventListener('braccato:lyrics-loaded', () => window.mountBraccatoCreditsFooter?.());
+                    }
+                    window.mountBraccatoCreditsFooter?.();
                     return;
                 }
             } else if (window.AxioBraccato) {
@@ -5871,6 +5964,8 @@ function onPlayerStateChange(event) {
                 frag.appendChild(lineDiv);
                 lineElements.push({ el: lineDiv, start: line.start, end: line.end, words: lineWords });
             });
+            const creditsEl = window.buildLyricsCreditsElement ? window.buildLyricsCreditsElement() : null;
+            if (creditsEl) frag.appendChild(creditsEl);
             lyricsContainer.appendChild(frag);
             
             updateCachedPanelHeight();
