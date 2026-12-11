@@ -35,10 +35,10 @@
 ## Setup & First Visit
 
 > [!IMPORTANT]
-> When opening AxioTune for the first time (including Incognito windows), you will be prompted to **Connect YouTube Music** (via desktop sign-in or the 1-click green **Sync YTM** bookmarklet pill) or **Continue as guest**, followed by an **artist & genre taste picker** to tailor your initial feed.
->
-> 1. **Optional 1-Click YTM Sync** → Press `Ctrl` + `Shift` + `B` (`Cmd` + `Shift` + `B` on Mac) to show your Bookmarks Bar, drag the green **Sync YTM** pill there, open `music.youtube.com` logged in, and click the bookmark.
-> 2. **No password collection** → AxioTune never asks for your Google password; session cookies are only used to enable personalized YouTube Music queues, library playlists, and recommendations.
+##⚠️IMPORTANT - SETUP PROCESS⚠️- No Force Login 
+1 . Open the wesbite -> You will see a green pill 
+2. Press CTRL + SHIFT + B , it will open bookmark -> Drag that Green pill to Bookmark
+3. Open youtube music to new tab ->then click on that Green pill 
 
 ---
 
