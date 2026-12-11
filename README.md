@@ -35,7 +35,8 @@
 ## Setup & First Visit
 
 > [!IMPORTANT]
-##⚠️IMPORTANT - SETUP PROCESS⚠️- No Force Login 
+
+## ⚠️IMPORTANT - SETUP PROCESS⚠️- No Force Login 
 1 . Open the wesbite -> You will see a green pill 
 2. Press CTRL + SHIFT + B , it will open bookmark -> Drag that Green pill to Bookmark
 3. Open youtube music to new tab ->then click on that Green pill 
